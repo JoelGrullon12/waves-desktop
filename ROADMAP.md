@@ -157,7 +157,7 @@ sugeridas vacías). En Windows la pantalla en blanco del `.exe` era la ruta `fil
 con `HashRouter`) y la falta de sonido, la licencia Widevine negada sin firma VMP de producción
 (`ACCESS_DENIED`, S6007): se firma con castlabs EVS (`npm run vmp:sign` y hook `afterSign`).
 
-## Phase 10 — Publicación en GitHub y actualizaciones automáticas 🔄 (sesión en `specs/actual.md`, abierta 2026-11-28)
+## Phase 10 — Publicación en GitHub y actualizaciones automáticas ✅ (2026-11-28; prueba real de actualización pendiente, va con la próxima versión)
 
 > Origen (2026-11-17): el repo es público y la 0.5.1 se sube a mano como primera release de
 > GitHub. La siguiente versión trae `electron-updater` (dependencia aceptada) con **GitHub
@@ -214,14 +214,17 @@ con `HashRouter`) y la falta de sonido, la licencia Widevine negada sin firma VM
   archivos sin seguimiento, como las notas de release, no cuentan) ni si `HEAD` no tiene el tag
   `v<version>` (2026-11-28).
 - [x] Docs: `AGENTS.md` (updater, publicación, repo público) y `README.md` (cómo sacar una release).
+- [x] Release 0.6.0 (primera con updater): commit `d2e5d66`, tag `v0.6.0`; borrador en GitHub con
+  los artefactos de Linux (sesión archivada en `specs/history/2026-11-28-updater-0.6.0.md`).
 - [ ] Prueba real: versión con updater instalada → publicar una versión de prueba → se actualiza en
-  Windows y en la AppImage, sigue sonando (VMP) y conserva datos y sesión.
+  Windows y en la AppImage, sigue sonando (VMP) y conserva datos y sesión. **Se hace con la
+  versión que traiga los cambios de la Phase 11** (usuario, 2026-11-28): la fase se cierra antes.
 
 **Criterio de aceptacion.** Desde una versión instalada con el updater, publicar una release en
 GitHub basta para que Windows (nsis) y Linux (AppImage) se actualicen sin reinstalar a mano,
 reproduzcan FULL y conserven configuración, BD y sesión.
 
-## Phase 11 — Detalles extra y mejora del control remoto ⏳
+## Phase 11 — Detalles extra y mejora del control remoto 🔄 (sesión en `specs/actual.md`)
 
 > Origen: `details.md` (notas personales, fuera de git; 2026-11-17). Se hace **después de la
 > Phase 10**. Las propuestas del final dependen de lo que exponga la API de TIDAL: primero se
@@ -341,6 +344,12 @@ inicia sesión y reproduce FULL sin pasos manuales ocultos; el paquete arranca s
 - **`electron-updater` (2026-11-17):** se acepta como excepción a "cero dependencias nuevas" (diferencial con blockmap e instalación en Windows no compensan a mano). Servidor de actualizaciones: GitHub Releases (Phase 10).
 - **Updater: versión, descarga y frecuencia (2026-11-17):** primera versión con updater 0.6.0; pregunta antes de descargar y, descargada, se instala al reiniciar o al cerrar; busca al arrancar y cada 6 h, más botón manual.
 - **Canal beta (2026-11-17):** interruptor en Settings para recibir pre-releases (`allowPrerelease`); apagado no baja de versión, espera a la siguiente estable.
+- **Cierre de la Phase 10 sin la prueba real (2026-11-28, usuario):** la 0.6.0 se publica y la
+  prueba de actualización (Windows nsis + AppImage) se hace con la siguiente versión, que traerá
+  cambios de la Phase 11.
+- **Flags de Chromium en Linux desde un script lanzador (2026-11-28, usuario):** la app empaquetada
+  arranca siempre con `--no-sandbox --in-process-gpu --no-zygote`, se abra como se abra
+  (`scripts/linuxLauncher.mjs`, `afterPack`); `linux.executableArgs` pasa a `[]`.
 - **Publicación de releases (2026-11-17):** borrador en GitHub al que suben ambas máquinas; el usuario lo publica a mano. Sin CI (la firma VMP necesita la cuenta EVS). Linux: AppImage (autoactualizable) + `.deb` (manual).
 - **Uso personal con repo público (2026-11-17):** la regla "Personal use only / nunca se distribuye" de `AGENTS.md` se reescribe: proyecto personal con repo y releases públicos; cada usuario pone su propia cuenta TIDAL y credenciales del dashboard; nada de TIDAL (CDM, streams, tokens) va en el repo ni en las releases.
 - **`--no-zygote` (2026-11-14):** flag de Linux para no depender de un zygote que puede morir (ventana de login en blanco).
