@@ -7,7 +7,7 @@
 > **La Fase 3 se completa ANTES que las features especiales (4-8):** el objetivo es
 > un reproductor de suscripción completo antes de añadir nada más.
 
-Última actualización: 2026-11-17 · Leyenda: ✅ completada · 🔄 en proceso · ⏳ planeada
+Última actualización: 2026-11-28 · Leyenda: ✅ completada · 🔄 en proceso · ⏳ planeada
 
 ## Completadas
 
@@ -194,9 +194,10 @@ con `HashRouter`) y la falta de sonido, la licencia Widevine negada sin firma VM
 - Linux: AppImage + `.deb` en cada release; solo la AppImage se autoactualiza.
 
 **Que hay que hacer**
-- [ ] Release 0.5.1 a mano (primera de GitHub, sin updater): revisión de repo público (sin secretos
+- [x] Release 0.5.1 a mano (primera de GitHub, sin updater): repo público revisado (sin secretos
   en el historial), tag `v0.5.1`, AppImage + `.deb` de Linux, `.exe` firmado con VMP, notas.
-  **Sesión 2026-11-17** (`specs/actual.md`); el resto de la fase (updater) va en una sesión posterior.
+  Publicada; sesión archivada en `specs/history/2026-11-17-release-0.5.1.md`. El updater es la
+  sesión siguiente (`specs/actual.md`).
 - [ ] Dependencia `electron-updater`.
 - [ ] `publish` y `artifactName` sin espacios en `electron-builder.yml` (GitHub cambia los espacios
   de los assets por puntos y el `latest.yml` dejaría de apuntar al archivo).
@@ -320,7 +321,7 @@ inicia sesión y reproduce FULL sin pasos manuales ocultos; el paquete arranca s
 - ~~**Fase C / CDM**~~ (resuelta, ver Decisiones): si el CDM descargado por la app (fuente oficial de Google) se instala bien, ¿se adelanta el vendorizado/instalación automática? Recomendado: no en la sesión 2.
 
 **Phase 10 — Publicación y actualizaciones (2026-11-17):** las 5 preguntas se resolvieron el
-2026-11-17 (ver Decisiones). Queda la licencia del repo público, abierta en `specs/actual.md`.
+2026-11-17 (ver Decisiones). Licencia del repo público: ninguna por ahora (usuario, 2026-11-17).
 
 ## Decisiones tomadas
 
@@ -332,6 +333,7 @@ inicia sesión y reproduce FULL sin pasos manuales ocultos; el paquete arranca s
 - **Credenciales (2026-10-18):** se piden en el primer arranque, no se empaquetan.
 - **Widevine (2026-10-18, revisada 2026-10-23):** ya no se vendoriza el CDM; se instala desde el CRX oficial cacheado. (Antes: "el repo debe seguir privado"; ver "Repo público".)
 - **Repo público (2026-11-17):** el repo pasa a ser público y la app se publica en GitHub Releases. El CDM, `.env`, `app-secrets` y los tokens siguen fuera de git y de las releases.
+- **Licencia (2026-11-17):** el repo público queda sin `LICENSE` por ahora; se puede añadir más tarde (una licencia publicada no se retira del todo).
 - **`electron-updater` (2026-11-17):** se acepta como excepción a "cero dependencias nuevas" (diferencial con blockmap e instalación en Windows no compensan a mano). Servidor de actualizaciones: GitHub Releases (Phase 10).
 - **Updater: versión, descarga y frecuencia (2026-11-17):** primera versión con updater 0.6.0; pregunta antes de descargar y, descargada, se instala al reiniciar o al cerrar; busca al arrancar y cada 6 h, más botón manual.
 - **Canal beta (2026-11-17):** interruptor en Settings para recibir pre-releases (`allowPrerelease`); apagado no baja de versión, espera a la siguiente estable.
