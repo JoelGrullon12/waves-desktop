@@ -15,6 +15,8 @@
     "verify": "npm run typecheck && npm run lint && npm test && npm run build",
     "package:linux": "npm run build && node scripts/packageApp.mjs linux",
     "package:win": "npm run build && node scripts/packageApp.mjs win",
+    "release:linux": "npm run build && node scripts/packageApp.mjs linux --publish",
+    "release:win": "npm run build && node scripts/packageApp.mjs win --publish",
     "vmp:sign": "node scripts/vmpSign.mjs"
   },
   "engines": {
@@ -29,6 +31,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dotenv": "^16.4.7",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^1.21.0",
     "qrcode-generator": "^1.5.2",
     "react": "^19.1.0",

@@ -24,11 +24,36 @@ files:
 # VMP signature for Widevine on Windows: without it TIDAL refuses the license
 # (ACCESS_DENIED, PlaybackError S6007). Does nothing for Linux targets.
 afterSign: ./scripts/vmpSign.mjs
+# Linux only: a launcher script in front of the binary adds --no-sandbox
+# --in-process-gpu --no-zygote however the app is opened (AppImage file,
+# .desktop entry, terminal, relaunch after an update).
+afterPack: ./scripts/linuxLauncher.mjs
 
+# Update server for electron-updater: the GitHub Releases of this (public) repo,
+# so the app needs no token to read them. Packaging writes this into
+# resources/app-update.yml; `npm run release:*` uploads to a DRAFT release of
+# tag v<version>, which is published by hand (the updater ignores drafts).
+publish:
+  provider: github
+  owner: JoelGrullon12
+  repo: waves-desktop
+  releaseType: draft
+
+# Artifact names carry no spaces: GitHub turns spaces in asset names into dots,
+# and latest.yml / latest-linux.yml would then point at a file that does not
+# exist. The .deb keeps its default name (waves-desktop_<version>_amd64.deb).
 win:
   target:
     - nsis
   icon: resources/icon.ico
+  # Portable zip made from Linux without Wine (not auto-updated).
+  artifactName: waves-desktop-${version}-win-portable.${ext}
+
+nsis:
+  artifactName: waves-desktop-setup-${version}.${ext}
+
+appImage:
+  artifactName: waves-desktop-${version}.${ext}
 
 linux:
   target:
@@ -37,7 +62,6 @@ linux:
   icon: resources/icon.png
   maintainer: Waves Desktop <waves-desktop@localhost>
   category: Audio
-  executableArgs:
-    - --no-sandbox
-    - --in-process-gpu
-    - --no-zygote
+  # The Chromium flags come from the launcher script (afterPack above), so the
+  # .desktop entries start the app with no arguments of their own.
+  executableArgs: []

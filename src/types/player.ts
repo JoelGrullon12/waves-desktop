@@ -126,6 +126,35 @@ export interface MetadataCacheStatus {
   refreshedAt: string | null;
 }
 
+// Automatic updates from the GitHub Releases of the repo (electron-updater).
+export type AppUpdatePhase =
+  | "unsupported"
+  | "idle"
+  | "checking"
+  | "available"
+  | "not-available"
+  | "downloading"
+  | "downloaded"
+  | "error";
+
+// Why this copy of the app can not update itself: not packaged (npm run dev /
+// start), installed from the .deb, or a portable zip (no app-update.yml).
+export type AppUpdateUnsupportedReason = "development" | "linux-package" | "no-update-config";
+
+export interface AppUpdateStatus {
+  phase: AppUpdatePhase;
+  currentVersion: string;
+  unsupportedReason: AppUpdateUnsupportedReason | null;
+  // Version offered or downloaded; kept after a failed download so it can be retried.
+  availableVersion: string | null;
+  // 0-100 while downloading, null otherwise.
+  downloadPercent: number | null;
+  error: string | null;
+  // Beta channel: pre-releases are offered too.
+  allowPrerelease: boolean;
+  checkedAt: string | null;
+}
+
 export interface PlaylistReference {
   id: string;
   title: string;

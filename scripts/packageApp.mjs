@@ -1,4 +1,12 @@
-// Packages the app for one platform: `node scripts/packageApp.mjs <linux|win>`.
+// Packages the app for one platform: `node scripts/packageApp.mjs <linux|win> [--publish]`.
+//
+// With --publish (npm run release:<linux|win>) the result is also uploaded to
+// the DRAFT GitHub release of tag v<version> (see `publish` in
+// electron-builder.yml); both machines upload to the same draft and the
+// developer publishes it by hand. GH_TOKEN is the developer's token with write
+// access to the repo: it is only read from the environment here and is never
+// packaged. A release is refused unless the tracked files are committed and
+// HEAD carries the version's tag, on this machine and on GitHub.
 //
 // electron-builder is pointed at a folder holding the Castlabs Electron build
 // (`electronDist`), because that fork is not on the standard Electron release
@@ -21,12 +29,65 @@ const TARGETS = {
 const CASTLABS_MIRROR = "https://github.com/castlabs/electron-releases/releases/download/";
 
 const target = TARGETS[process.argv[2]];
-if (!target) {
-  console.error("Usage: node scripts/packageApp.mjs <linux|win>");
+const extraArguments = process.argv.slice(3);
+const isPublishing = extraArguments.includes("--publish");
+if (!target || extraArguments.some((argument) => argument !== "--publish")) {
+  console.error("Usage: node scripts/packageApp.mjs <linux|win> [--publish]");
   process.exit(1);
 }
 
 const projectRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+function refuseRelease(reason) {
+  console.error(`Release refused: ${reason}`);
+  process.exit(1);
+}
+
+function gitOutput(args) {
+  const result = spawnSync("git", args, { cwd: projectRoot, encoding: "utf8" });
+  if (result.status !== 0) refuseRelease(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
+  return result.stdout.trim();
+}
+
+// Everything a published release must satisfy, checked before any packaging.
+function checkReleaseRequirements() {
+  if (!process.env.GH_TOKEN) {
+    refuseRelease(
+      "GH_TOKEN is not set. Export a GitHub token with write access to the repo's releases " +
+        "for this command only (it is never stored in the app).",
+    );
+  }
+  if (target.electronPlatform === "win32") {
+    if (process.platform !== "win32") {
+      refuseRelease("the Windows release is made on Windows (nsis installer + VMP signature).");
+    }
+    if (process.env.WAVES_SKIP_VMP === "1") {
+      refuseRelease("WAVES_SKIP_VMP=1 would publish a build TIDAL refuses to play (no VMP signature).");
+    }
+  }
+  // Untracked files (local notes) do not end up in the build and do not count.
+  const trackedChanges = gitOutput(["status", "--porcelain", "--untracked-files=no"]);
+  if (trackedChanges) {
+    refuseRelease(`commit or stash the changes to tracked files first:\n${trackedChanges}`);
+  }
+  const { version: appVersion } = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf8"));
+  const tag = `v${appVersion}`;
+  const headCommit = gitOutput(["rev-parse", "HEAD"]);
+  if (!gitOutput(["tag", "--points-at", "HEAD"]).split("\n").includes(tag)) {
+    refuseRelease(`HEAD does not carry the tag ${tag} (package.json version ${appVersion}).`);
+  }
+  // Publishing the draft on GitHub uses the pushed tag; without it GitHub would
+  // create the tag on whatever the default branch points at.
+  const remoteTag = gitOutput(["ls-remote", "--tags", "origin", `refs/tags/${tag}`, `refs/tags/${tag}^{}`]);
+  const remoteCommits = remoteTag.split("\n").filter(Boolean).map((line) => line.split("\t"));
+  const remoteCommit = (remoteCommits.find(([, ref]) => ref.endsWith("^{}")) ?? remoteCommits[0])?.[0];
+  if (remoteCommit !== headCommit) {
+    refuseRelease(`push the tag first (git push origin ${tag}); GitHub does not have it on HEAD.`);
+  }
+  return tag;
+}
+
+const releaseTag = isPublishing ? checkReleaseRequirements() : null;
 const electronModuleDir = join(projectRoot, "node_modules", "electron");
 // The fork's own dependencies know how to download and unpack its releases.
 const requireFromElectron = createRequire(join(electronModuleDir, "package.json"));
@@ -93,4 +154,13 @@ if (target.electronPlatform === "win32" && process.platform !== "win32") {
   }
 }
 builderArgs.push(`-c.electronDist=${electronDist}`);
+// Explicit either way: electron-builder would otherwise decide by itself from
+// CI variables and tags whether to upload.
+builderArgs.push("--publish", isPublishing ? "always" : "never");
 run(process.execPath, builderArgs);
+if (releaseTag) {
+  console.log(
+    `Uploaded to the draft release ${releaseTag}. Publish it on GitHub once both platforms are ` +
+      "there (as a pre-release for a beta); the updater ignores drafts.",
+  );
+}

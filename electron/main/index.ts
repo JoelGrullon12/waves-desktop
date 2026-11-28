@@ -2,6 +2,7 @@ import { app, BrowserWindow, components } from "electron";
 import path from "node:path";
 import { dataDirectory, registerAppDataHandlers } from "./appDataLocation";
 import { SECRETS_FILE } from "./appSecrets";
+import { getAppUpdateService, registerUpdaterHandlers, UPDATER_STATUS_CHANNEL } from "./appUpdater";
 import { registerAuthHandlers } from "./auth";
 import { registerCatalogHandlers } from "./catalog";
 import { currentLogFile, startFileLog } from "./fileLog";
@@ -114,8 +115,12 @@ async function createWindow(): Promise<void> {
   const stopForwardingCacheStatus = getMetadataCache().onStatus((status) => {
     sendToRenderer(mainWindow, CACHE_STATUS_CHANNEL, status);
   });
+  const stopForwardingUpdaterStatus = getAppUpdateService().onStatus((status) => {
+    sendToRenderer(mainWindow, UPDATER_STATUS_CHANNEL, status);
+  });
   mainWindow.on("closed", () => {
     stopForwardingCacheStatus();
+    stopForwardingUpdaterStatus();
     void getRemoteControl().stop();
     stopForwardingPlayerState();
     stopForwardingMediaKeys();
@@ -241,6 +246,7 @@ app.whenReady().then(async () => {
   void startTursoSync();
   registerRemoteControlHandlers();
   registerMetadataCacheHandlers();
+  registerUpdaterHandlers();
   void getRemoteControl().restore();
   setWebSessionListener((isConnected) => {
     if (isConnected) tidalWebPlayer.warmUp();
@@ -249,6 +255,7 @@ app.whenReady().then(async () => {
   await createWindow();
   tidalWebPlayer.warmUp();
   void getMetadataCache().refresh();
+  getAppUpdateService().startSchedule();
 });
 
 app.on("window-all-closed", () => {

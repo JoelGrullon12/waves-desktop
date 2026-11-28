@@ -116,6 +116,18 @@ contextBridge.exposeInMainWorld("api", {
     return () => ipcRenderer.removeListener("cache:status", forward);
   },
 
+  getUpdateStatus: () => ipcRenderer.invoke("updater:get-status"),
+  checkForUpdates: () => ipcRenderer.invoke("updater:check"),
+  downloadUpdate: () => ipcRenderer.invoke("updater:download"),
+  installUpdate: () => ipcRenderer.invoke("updater:install"),
+  setUpdatePrerelease: (allowPrerelease: boolean) =>
+    ipcRenderer.invoke("updater:set-prerelease", allowPrerelease),
+  onUpdateStatus: (listener: (status: unknown) => void) => {
+    const forward = (_event: IpcRendererEvent, status: unknown) => listener(status);
+    ipcRenderer.on("updater:status", forward);
+    return () => ipcRenderer.removeListener("updater:status", forward);
+  },
+
   // Only answered when the app runs with WAVES_DEBUG_API=1 (see tidalApiClient.ts).
   debugApiGet: (path: string, session?: "app" | "web") => ipcRenderer.invoke("debug:api-get", path, session),
 

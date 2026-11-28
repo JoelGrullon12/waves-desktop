@@ -5,6 +5,7 @@ import { LibraryCacheSection } from "@/components/settings/LibraryCacheSection";
 import { RemoteControlSection } from "@/components/settings/RemoteControlSection";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { TidalAppSection } from "@/components/settings/TidalAppSection";
+import { UpdatesSection } from "@/components/settings/UpdatesSection";
 import { Button } from "@/components/ui/button";
 import { useLogout } from "@/hooks/useLogout";
 import {
@@ -235,6 +236,8 @@ export function SettingsView() {
         <TidalAppSection />
 
         <AppDataSection />
+
+        <UpdatesSection />
 
         <SettingsSection title="Account" description="Sign out of your TIDAL account on this device.">
           <Button variant="outline" onClick={() => void handleLogout()}>

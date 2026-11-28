@@ -122,9 +122,9 @@ Electron build of the **target** platform (cached in `node_modules/.cache/waves-
 points electron-builder at it, so packaging never uses the standard Electron releases.
 
 ```bash
-npm run package:linux   # → dist/Waves Desktop-*.AppImage, dist/waves-desktop_*_amd64.deb
-npm run package:win     # on Windows (or Linux with Wine) → VMP-signed nsis installer
-                        # on Linux without Wine → dist/Waves Desktop-*-win.zip (portable)
+npm run package:linux   # → dist/waves-desktop-*.AppImage, dist/waves-desktop_*_amd64.deb
+npm run package:win     # on Windows (or Linux with Wine) → VMP-signed dist/waves-desktop-setup-*.exe
+                        # on Linux without Wine → dist/waves-desktop-*-win-portable.zip
 ```
 
 Artifacts land in `dist/` (gitignored). Icons live in `resources/` (`icon.png` for Linux,
@@ -174,13 +174,47 @@ The signature travels inside the package (`Waves Desktop.exe.sig` next to the ex
 signed installer works on **any** Windows PC: Python and the EVS account are only needed on the
 machine that builds it. Every new build is signed again by the hook.
 
+## Automatic updates
+
+From version 0.6.0 Waves updates itself from this repository's
+[GitHub Releases](https://github.com/JoelGrullon12/waves-desktop/releases). It looks for a new
+version at start and every 6 hours (or with *Settings → Updates → Check for updates*), **asks
+before downloading**, and installs the downloaded version when you click *Restart to update* or
+close the app. Only the changed parts are downloaded when possible. Settings, play counts, the
+TIDAL session and the Widevine CDM are kept.
+
+- **Windows:** the installer (`waves-desktop-setup-<version>.exe`) updates itself.
+- **Linux:** the **AppImage** updates itself; the `.deb` does not (install the new one by hand).
+  If a launcher points at the AppImage file, rename it without the version (for example
+  `waves-desktop.AppImage`): the update then replaces it in place instead of writing a file with
+  the new version's name.
+- **Beta versions:** *Settings → Updates → Beta versions* also offers pre-releases. Turning it off
+  does not go back to the stable version; Waves waits for the next stable one newer than the beta.
+- Versions before 0.6.0 do not have the updater: install 0.6.0 by hand once.
+
+### Making a release (maintainer)
+
+1. Bump `version` in `package.json` (a beta looks like `0.6.1-beta.1`), commit, then tag and push:
+   `git tag -a v<version> -m "Waves <version>" && git push origin main v<version>`.
+2. Export a GitHub token with write access to the repo's releases **in the shell only** (never in
+   `.env` or anything packaged): `export GH_TOKEN=...` (PowerShell: `$env:GH_TOKEN = "..."`).
+3. On Bazzite: `npm run release:linux`. On the Windows PC: `npm run release:win` (VMP-signed;
+   needs the EVS account, see above). Both upload to the same **draft** release `v<version>`:
+   the installer or AppImage, its `.blockmap`, `latest.yml` / `latest-linux.yml` and the `.deb`.
+4. On GitHub, add the notes and publish the draft (tick *Set as a pre-release* for a beta). Apps
+   ignore drafts; once it is published they find it on their next check.
+
+The release command refuses to run without `GH_TOKEN`, with `WAVES_SKIP_VMP=1`, for Windows from
+Linux, with uncommitted changes to tracked files, or if `HEAD` does not carry the pushed tag
+`v<version>`. Keep the `.blockmap` files of older releases: the differential download needs them.
+
 ## Structure
 
 ```
 electron/main/    auth, webSessionAuth, tidalWebPlayer (engine), catalog, database, play counts,
-                  smart shuffle, Turso sync, phone remote, local library copy
+                  smart shuffle, Turso sync, phone remote, local library copy, updater
 electron/preload/ contextBridge → window.api
-src/store/        Zustand stores (player, queue, session, liked, preferences, cache)
+src/store/        Zustand stores (player, queue, session, liked, preferences, cache, updates)
 src/services/     playbackService (engine commands/events), tidalCatalogService
 src/views/        Login, Home, Songs, Search, Favorites, Library, Releases, Artist, MediaDetail, Settings
 src/components/   layout, media, player, settings, tracks, ui

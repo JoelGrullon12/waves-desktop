@@ -10,6 +10,7 @@ import { useMediaSession } from "@/hooks/useMediaSession";
 import { useRemoteControlBridge } from "@/hooks/useRemoteControlBridge";
 import { useCacheStore } from "@/store/cacheStore";
 import { usePlayerStore } from "@/store/playerStore";
+import { useUpdateStore } from "@/store/updateStore";
 
 export function AppShell() {
   useMediaSession();
@@ -23,6 +24,8 @@ export function AppShell() {
   }, [initPlayer]);
   const connectCache = useCacheStore((state) => state.connect);
   useEffect(() => connectCache(), [connectCache]);
+  const connectUpdates = useUpdateStore((state) => state.connect);
+  useEffect(() => connectUpdates(), [connectUpdates]);
 
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">

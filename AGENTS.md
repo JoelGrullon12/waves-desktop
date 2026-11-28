@@ -16,7 +16,10 @@
 ## Project Name & Purpose
 
 **Waves Desktop** is a personal, self-hosted music player built on top of the TIDAL platform.
-It is intended exclusively for personal use by a single user — it will never be distributed publicly.
+It is built for its author's personal use — one user per copy, signed in with their own TIDAL
+account and developer app. Since 2026-11-17 the repository is public and builds are published as
+GitHub Releases (which also serve the automatic updates), but nothing is hosted for other people:
+no shared server, no shared credentials.
 
 Its core purpose is to provide a superior listening experience over the official TIDAL app by adding:
 - Smart shuffle logic that prioritizes lesser-played songs (the most important feature)
@@ -134,6 +137,7 @@ data dir (app name `waves-desktop`).
 | `ws` + `node:http` | Phone remote: page and WebSocket served on the local network |
 | `qrcode-generator` | (renderer) QR code that pairs a phone with the remote |
 | `dotenv` | Loads `.env` at startup |
+| `electron-updater` | Automatic updates from the repo's GitHub Releases (accepted exception to "no new dependencies", 2026-11-17) |
 
 ### IPC Bridge
 
@@ -157,6 +161,7 @@ truth (do not duplicate it into docs). Channel families:
 - `remote:*` — phone remote (info, on/off, port, new pairing code, state publishing, `remote:command` event)
 - `cache:*` — local library copy (status, on/off, refresh, search, playlist memberships,
   `cache:status` event)
+- `updater:*` — automatic updates (status, check, download, install, beta switch, `updater:status` event)
 - `debug:api-get` — only answered with `WAVES_DEBUG_API=1`
 
 Every handler is registered through `handleTrusted` (`electron/main/secureIpc.ts`): the sender
@@ -205,7 +210,7 @@ session, Widevine CDM) and the OAuth token bundle always stay in `userData`.
 
 In the data folder:
 - `settings.ini` — every renderer setting (keys in `src/lib/preferences.ts`) plus `cache.enabled`,
-  `remote.enabled`, `remote.port`. Hand-written INI reader/writer (`iniFile.ts`), sections from
+  `remote.enabled`, `remote.port`, `updates.prerelease`. Hand-written INI reader/writer (`iniFile.ts`), sections from
   the first segment of the dotted key; written atomically (`preferencesFile.ts`).
 - `app-secrets` — one safeStorage-encrypted JSON (`appSecrets.ts`): TIDAL client id/secret,
   Turso URL/token, the remote's pairing token. No IPC handler returns these values.
@@ -258,6 +263,11 @@ Debug-only variables: `WAVES_SHOW_ENGINE=1` (show the engine window), `WAVES_DEB
 throwaway table), `WAVES_USER_DATA_DIRECTORY` (absolute path used as `userData`, to run checks
 against a copy of the profile instead of the real one), `WAVES_DEBUG_COVER_FILE` (with
 `WAVES_DEBUG_API=1`: the image the cover upload uses instead of opening the file dialog).
+
+Release-only variable: `GH_TOKEN` — the developer's GitHub token with write access to the repo's
+releases, exported in the shell for `npm run release:*` only. It is read by electron-builder
+while uploading; never put it in `.env`, `app-secrets` or anything packaged. The app itself reads
+the public releases without a token.
 
 ## TIDAL OAuth Redirect URI
 
@@ -388,7 +398,9 @@ waves-desktop/
 │   │   ├── trackDetails.ts         # Lyrics and credits of a track (web session) + IPC
 │   │   ├── playlistEditing.ts      # Name, description and cover of a user's playlist + IPC
 │   │   ├── metadataCacheRepository.ts # Local library copy: tables and search
-│   │   └── metadataCache.ts        # Local library copy: refresh job, mirroring of changes + IPC
+│   │   ├── metadataCache.ts        # Local library copy: refresh job, mirroring of changes + IPC
+│   │   ├── appUpdateState.ts       # Pure: whether this copy can update itself, status from updater events
+│   │   └── appUpdater.ts           # Automatic updates (electron-updater, GitHub Releases) + IPC
 │   │
 │   └── preload/
 │       └── contextBridge.ts        # Exposes window.api to renderer via contextBridge
@@ -397,7 +409,8 @@ waves-desktop/
 │   ├── ensureElectron.mjs          # postinstall: downloads fork binary if dist/ missing
 │   ├── driveApp.mjs                # Dev helper: drives a running app over the DevTools Protocol
 │   ├── runElectron.mjs             # dev/start: spawns electron-vite, Linux-only Chromium flags
-│   ├── packageApp.mjs              # package:*: fetches the target platform's Electron build, runs electron-builder
+│   ├── packageApp.mjs              # package:* / release:*: target platform's Electron build, electron-builder, release checks
+│   ├── linuxLauncher.mjs           # electron-builder afterPack hook: Linux launcher script with the Chromium flags
 │   └── vmpSign.mjs                 # castlabs EVS VMP signing: `npm run vmp:sign` + electron-builder afterSign hook
 │
 ├── resources/
@@ -414,7 +427,7 @@ waves-desktop/
     │   │                           #   ZoomableImage (click-to-enlarge artwork viewer), PlaylistEditDialog,
     │   │                           #   AlbumCredits (an album's credits gathered from its tracks)
     │   ├── player/                 # PlayerBar, QueuePanel, NowPlayingPanel (track details, synced lyrics)
-    │   ├── settings/               # One component per Settings section (sync, remote, cache, TIDAL app, app data)
+    │   ├── settings/               # One component per Settings section (sync, remote, cache, TIDAL app, app data, updates)
     │   ├── tracks/                 # TrackList, TrackContextMenu, AddToPlaylistsDialog, ArtistLinks
     │   └── ui/                     # shadcn/ui primitives
     │
@@ -427,7 +440,7 @@ waves-desktop/
     │   └── playbackService.ts      # Commands + events of the playback engine (IPC `player:*`)
     │
     ├── store/                      # Zustand: playerStore, queueStore, sessionStore, likedStore, songsStore,
-    │                               #   preferencesStore, playlistDialogStore, cacheStore
+    │                               #   preferencesStore, playlistDialogStore, cacheStore, updateStore
     ├── types/
     │   ├── global.d.ts             # window.api type declaration (source of truth for IPC)
     │   ├── player.ts               # Shared with the main process (engine, sync, remote, cache types)
@@ -460,6 +473,8 @@ npm run verify        # typecheck + lint + test + build — run before every com
 
 npm run package:linux # Package Linux (.AppImage + .deb)
 npm run package:win   # Package Windows: nsis installer on Windows (or Linux with Wine); portable .zip from Linux without Wine
+npm run release:linux # Package Linux and upload it to the draft GitHub release v<version> (needs GH_TOKEN)
+npm run release:win   # Same for Windows, on Windows only (VMP-signed nsis installer)
 npm run vmp:sign      # VMP-sign node_modules/electron/dist (needed for sound in `npm run dev` on Windows)
 ```
 
@@ -503,8 +518,16 @@ logic (parsers, stores, helpers) ships with a `*.test.ts` next to it.
   instance; with `--no-zygote` Chromium launches each process directly and both the sign-in
   page and Widevine (`createMediaKeys`) work. Only valid together with `--no-sandbox`.
 
-During packaging they are replicated via `linux.executableArgs: ["--no-sandbox",
-"--in-process-gpu", "--no-zygote"]` in `electron-builder.yml`.
+Packaged builds get them from a **launcher script** (`scripts/linuxLauncher.mjs`, electron-builder
+`afterPack` hook, Linux only): the real binary becomes `waves-desktop.bin` and `waves-desktop` is a
+shell script that runs it with the three flags. AppRun, the `.deb`'s `/usr/bin` link and the
+`.desktop` entries all start `waves-desktop`, so the AppImage works however it is opened (file
+manager, terminal, relaunch after an update). WHY (verified 2026-11-28): `linux.executableArgs`
+only reaches the `.desktop` entry, electron-builder's AppRun adds `--no-sandbox` only when user
+namespaces are missing, and without it the zygote dies (SIGTRAP) before any app code runs — so
+the app can not add the flags itself. `linux.executableArgs` is now `[]`. Relaunching from the
+app (moving the data folder) must start `$APPIMAGE`, not `process.execPath`, which lives in the
+AppImage's temporary mount.
 
 ## Architectural Decisions
 
@@ -665,6 +688,37 @@ covers the liked songs only. Only reference data is stored — never streams or 
 `/favorites` is a virtual list: top N tracks by play count among those heard in the last X days
 (50 / 30 by default, adjustable). Nothing is written to TIDAL.
 
+### Automatic updates and releases (Phase 10, from 0.6.0)
+`electron-updater` with the repo's **GitHub Releases** as update server (`publish` in
+`electron-builder.yml`, written into `resources/app-update.yml` at packaging). The repo is
+public, so the app reads releases without a token.
+- **Who updates:** the nsis install (Windows) and the AppImage (Linux). Development builds, the
+  `.deb` (no `APPIMAGE` variable) and the portable zip (no `app-update.yml`) are `unsupported`
+  and never send a request (`updateSupport` in `appUpdateState.ts`).
+- **Behaviour** (`appUpdater.ts`): first check ~10 s after the window opens, then every 6 h, plus
+  "Check for updates" in Settings. `autoDownload` is off: Settings (and a notice at the bottom of
+  the sidebar) offers "Download"; once downloaded, "Restart to update", or it installs when the
+  app quits (`autoInstallOnAppQuit`). The beta switch (`updates.prerelease`) sets
+  `allowPrerelease` explicitly every time (electron-updater would turn it on by itself while a
+  beta is installed); turning it off never downgrades.
+- **Download:** the differential download rebuilds the new installer / AppImage from the current
+  one with the `.blockmap` files of both versions, so the blockmaps of old releases must stay on
+  GitHub. The nsis installer runs silently and replaces the program files; `userData` and the data
+  folder are not touched.
+- **AppImage relaunch:** `quitAndInstall(true, true)` swaps the AppImage and starts the new one
+  with no arguments; its launcher script adds the Chromium flags (see "Linux launch runbook"). An
+  AppImage file name with a version is replaced by the new version's name; without one it is
+  overwritten in place (better for launchers that point at the file).
+- **Artifact names have no spaces** (GitHub turns spaces into dots and `latest.yml` would point
+  at a missing file): `waves-desktop-setup-<version>.exe`, `waves-desktop-<version>.AppImage`.
+- **Publishing** (`npm run release:<linux|win>`, `scripts/packageApp.mjs --publish`): each machine
+  uploads to the **draft** release of tag `v<version>` (Windows from Windows for the VMP
+  signature, Linux from Bazzite); the developer publishes it by hand (as a pre-release for a
+  beta) — the updater ignores drafts. The script refuses without `GH_TOKEN`, with
+  `WAVES_SKIP_VMP=1`, from Linux for Windows, with uncommitted changes to tracked files, or unless
+  HEAD carries the tag `v<version>` both locally and on GitHub. No CI (EVS needs the developer's
+  account).
+
 ### No separate backend server
 Single-user personal app. The Electron main process replaces the backend entirely — it has
 full OS access, HTTP, SQLite, WebSocket, and secure storage. No server to run or deploy.
@@ -732,7 +786,10 @@ type Result<T> = { success: true; data: T } | { success: false; error: string }
   playback comes from the first-party web session (`webSessionAuth.ts`).
 - **Playback goes through TIDAL's web player** (hidden window, see "Playback engine"). Never
   fetch audio from TIDAL's CDN directly and never fake the request origin.
-- **Personal use only.** Must not be distributed or made accessible to other users.
+- **Personal, single-user app with public code.** The repo and its releases are public
+  (2026-11-17), but nothing is hosted for others: no shared server, credentials or account.
+  Every copy signs in with its own TIDAL account and developer app. The Widevine CDM, `.env`,
+  `app-secrets`, `GH_TOKEN` and any token never go into git or a release.
 - **Widevine on Linux is L3 (software DRM).** For audio this imposes no quality restriction —
   Max quality (HiRes FLAC 24-bit/192kHz) is available. L3 restrictions apply to video
   resolution, not audio. Confirmed by tidal-hifi's production usage on Linux.

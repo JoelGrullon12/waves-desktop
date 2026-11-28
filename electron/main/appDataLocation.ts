@@ -116,7 +116,10 @@ interface AppDataHandlerOptions {
 // answer reaches the renderer first.
 function relaunchSoon(): void {
   setTimeout(() => {
-    app.relaunch();
+    // Inside an AppImage the executable lives in a mount that disappears when
+    // this process ends: start the .AppImage file again instead.
+    const appImagePath = process.env["APPIMAGE"];
+    app.relaunch(appImagePath ? { execPath: appImagePath, args: process.argv.slice(1) } : undefined);
     app.exit(0);
   }, 300);
 }

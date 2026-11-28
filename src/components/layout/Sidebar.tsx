@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   ChevronUp,
+  CircleArrowUp,
   Disc3,
   Home,
   Library,
@@ -18,6 +19,7 @@ import { SidebarPlaylists } from "@/components/layout/SidebarPlaylists";
 import { PREFERENCE_KEYS, readBooleanPreference } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
 import { usePreferencesStore } from "@/store/preferencesStore";
+import { isActionableUpdate, useUpdateStore } from "@/store/updateStore";
 
 interface NavigationEntry {
   to: string;
@@ -58,6 +60,29 @@ function NavigationLink({ entry, labelClass }: { entry: NavigationEntry; labelCl
       <Icon className="size-4 shrink-0" aria-hidden />
       <span className={labelClass}>{label}</span>
     </NavLink>
+  );
+}
+
+// Small notice at the bottom while an update waits for the user (to download
+// or to restart); it leads to Settings, where the update is handled.
+function UpdateNotice({ labelClass }: { labelClass: string }) {
+  const status = useUpdateStore((state) => state.status);
+  if (!status || !isActionableUpdate(status)) return null;
+  const label =
+    status.phase === "downloaded"
+      ? "Restart to update"
+      : `Version ${status.availableVersion} available`;
+  return (
+    <div className="border-t px-2 py-2">
+      <NavLink
+        to="/settings"
+        title={label}
+        className={cn(ENTRY_CLASS, "text-primary hover:bg-sidebar-accent/70")}
+      >
+        <CircleArrowUp className="size-4 shrink-0" aria-hidden />
+        <span className={labelClass}>{label}</span>
+      </NavLink>
+    </div>
   );
 }
 
@@ -121,6 +146,7 @@ export function Sidebar() {
       </nav>
 
       <SidebarPlaylists isRail={isCollapsed} />
+      <UpdateNotice labelClass={labelClass} />
     </aside>
   );
 }

@@ -157,7 +157,7 @@ sugeridas vacías). En Windows la pantalla en blanco del `.exe` era la ruta `fil
 con `HashRouter`) y la falta de sonido, la licencia Widevine negada sin firma VMP de producción
 (`ACCESS_DENIED`, S6007): se firma con castlabs EVS (`npm run vmp:sign` y hook `afterSign`).
 
-## Phase 10 — Publicación en GitHub y actualizaciones automáticas 🔄 (sesión en `specs/actual.md`)
+## Phase 10 — Publicación en GitHub y actualizaciones automáticas 🔄 (sesión en `specs/actual.md`, abierta 2026-11-28)
 
 > Origen (2026-11-17): el repo es público y la 0.5.1 se sube a mano como primera release de
 > GitHub. La siguiente versión trae `electron-updater` (dependencia aceptada) con **GitHub
@@ -198,18 +198,22 @@ con `HashRouter`) y la falta de sonido, la licencia Widevine negada sin firma VM
   en el historial), tag `v0.5.1`, AppImage + `.deb` de Linux, `.exe` firmado con VMP, notas.
   Publicada; sesión archivada en `specs/history/2026-11-17-release-0.5.1.md`. El updater es la
   sesión siguiente (`specs/actual.md`).
-- [ ] Dependencia `electron-updater`.
-- [ ] `publish` y `artifactName` sin espacios en `electron-builder.yml` (GitHub cambia los espacios
+- [x] Dependencia `electron-updater` (6.8, 2026-11-28).
+- [x] `publish` y `artifactName` sin espacios en `electron-builder.yml` (GitHub cambia los espacios
   de los assets por puntos y el `latest.yml` dejaría de apuntar al archivo).
-- [ ] `electron/main/appUpdater.ts`: búsqueda, descarga, instalación y eventos; IPC `updater:*` con
-  `handleTrusted`; todo al `main.log`. Sin efecto en `npm run dev` (app sin empaquetar).
-- [ ] UI: estado en Settings (versión actual, "Buscar actualizaciones", "Descargar", progreso,
+- [x] `electron/main/appUpdater.ts`: búsqueda, descarga, instalación y eventos; IPC `updater:*` con
+  `handleTrusted`; todo al `main.log`. Sin efecto en `npm run dev` (app sin empaquetar). En Linux
+  un script lanzador (`afterPack`) pone siempre los flags de Chromium, así que la AppImage arranca
+  bien se abra como se abra, también tras actualizarse (2026-11-28).
+- [x] UI: estado en Settings (versión actual, "Buscar actualizaciones", "Descargar", progreso,
   "Reiniciar para actualizar", interruptor beta) y un aviso discreto en la barra lateral cuando hay
   una versión disponible o lista para instalar.
-- [ ] `scripts/packageApp.mjs`: modo publicar (`--publish`) con un `GH_TOKEN` de escritura del
+- [x] `scripts/packageApp.mjs`: modo publicar (`--publish`) con un `GH_TOKEN` de escritura del
   desarrollador en el entorno (nunca empaquetado). En Windows la firma VMP sigue siendo obligatoria:
-  no se publica nada con `WAVES_SKIP_VMP=1`.
-- [ ] Docs: `AGENTS.md` (updater, publicación, repo público) y `README.md` (cómo sacar una release).
+  no se publica nada con `WAVES_SKIP_VMP=1`. Tampoco con cambios en archivos con seguimiento (los
+  archivos sin seguimiento, como las notas de release, no cuentan) ni si `HEAD` no tiene el tag
+  `v<version>` (2026-11-28).
+- [x] Docs: `AGENTS.md` (updater, publicación, repo público) y `README.md` (cómo sacar una release).
 - [ ] Prueba real: versión con updater instalada → publicar una versión de prueba → se actualiza en
   Windows y en la AppImage, sigue sonando (VMP) y conserva datos y sesión.
 
@@ -287,7 +291,7 @@ reproduzcan FULL y conserven configuración, BD y sesión.
 
 ---
 
-## Fase C — Consolidación y plug-and-play 🔄
+## Fase C — Consolidación y plug-and-play ✅ (2026-11-17; marcada al abrir la sesión del 2026-11-28)
 
 > **Sesión 3 (cerrada 2026-11-14):** seek/polling, CDM automático desde el CRX, hardening de main, credenciales en el primer arranque, login FULL en ventana propia (client web nuevo, `--no-zygote`). El audio FULL con el SDK queda bloqueado por el CDN (403, Error 54113); spike del motor web de TIDAL OK. Archivada en `specs/history/2026-11-14-fase-c-hardening-y-login-full.md`. **Siguiente:** Phase R (motor de reproducción con el reproductor web de TIDAL), que desbloquea el criterio "reproduce FULL".
 >

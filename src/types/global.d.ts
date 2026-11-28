@@ -2,6 +2,7 @@ import type { CachedSearchResult } from "@/types/track";
 import type {
   AppDataInfo,
   AppDataMoveResult,
+  AppUpdateStatus,
   EnginePlayResult,
   EngineSnapshot,
   PlayedTrack,
@@ -135,6 +136,14 @@ declare global {
       searchCache: (query: string) => Promise<CachedSearchResult[]>;
       getCacheMemberships: (trackIds: string[]) => Promise<Record<string, TrackCollectionMembership>>;
       onCacheStatus: (listener: (status: MetadataCacheStatus) => void) => () => void;
+      // Automatic updates from GitHub Releases (packaged nsis / AppImage only).
+      getUpdateStatus: () => Promise<AppUpdateStatus>;
+      checkForUpdates: () => Promise<AppUpdateStatus>;
+      downloadUpdate: () => Promise<AppUpdateStatus>;
+      // Quits and installs the downloaded update; the new version starts by itself.
+      installUpdate: () => Promise<void>;
+      setUpdatePrerelease: (allowPrerelease: boolean) => Promise<AppUpdateStatus>;
+      onUpdateStatus: (listener: (status: AppUpdateStatus) => void) => () => void;
       // Playback engine (TIDAL's web player in a hidden window).
       playerPlay: (trackId: string) => Promise<EnginePlayResult>;
       playerSetNext: (trackId: string | null) => Promise<boolean>;
