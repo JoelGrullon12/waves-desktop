@@ -1,68 +1,34 @@
-import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { useSessionStore } from "@/store/sessionStore";
 
-const INPUT_CLASS_NAME =
-  "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
+// The only thing a new user has to do: sign in with their TIDAL account. A
+// TIDAL window opens for the sign-in, then a second one asks to allow Waves
+// (usually one click, the user is already signed in there).
 export function LoginView() {
-  const { credentialsConfigured, loggingIn, loginError, login, saveCredentials } =
-    useSessionStore();
-  const [clientId, setClientId] = useState("");
-  const [clientSecret, setClientSecret] = useState("");
-
-  const submitCredentials = (event: FormEvent) => {
-    event.preventDefault();
-    void saveCredentials(clientId, clientSecret);
-  };
+  const { loggingIn, loginError, signIn, isWebSessionConnected } = useSessionStore();
 
   return (
-    <main className="flex h-screen flex-col items-center justify-center gap-6 bg-background">
+    <main className="flex h-screen flex-col items-center justify-center gap-6 bg-background px-4">
       <h1 className="text-3xl font-bold text-foreground">Waves Desktop</h1>
-      {credentialsConfigured ? (
-        <>
-          <p className="max-w-md text-center text-muted-foreground">
-            Connect your TIDAL account to start listening. You'll be redirected to TIDAL's
-            website to authorize.
-          </p>
-          <Button onClick={() => void login()} size="lg" disabled={loggingIn}>
-            {loggingIn ? "Signing in..." : "Connect TIDAL Account"}
-          </Button>
-        </>
-      ) : (
-        <form onSubmit={submitCredentials} className="w-full max-w-sm space-y-3 px-4">
-          <p className="text-center text-muted-foreground">
-            Enter the credentials of your app from the TIDAL developer dashboard. They are
-            stored encrypted on this computer.
-          </p>
-          <input
-            className={INPUT_CLASS_NAME}
-            placeholder="Client ID"
-            autoComplete="off"
-            value={clientId}
-            onChange={(event) => setClientId(event.target.value)}
-          />
-          <input
-            className={INPUT_CLASS_NAME}
-            placeholder="Client secret"
-            type="password"
-            autoComplete="off"
-            value={clientSecret}
-            onChange={(event) => setClientSecret(event.target.value)}
-          />
-          <Button type="submit" size="lg" className="w-full" disabled={!clientId || !clientSecret}>
-            Save credentials
-          </Button>
-        </form>
-      )}
+      <p className="max-w-md text-center text-muted-foreground">
+        Sign in with your TIDAL account to start listening. A TIDAL window opens; once you are
+        signed in, TIDAL asks you to allow Waves and the window closes by itself.
+      </p>
+      <Button onClick={() => void signIn()} size="lg" disabled={loggingIn}>
+        {loggingIn
+          ? isWebSessionConnected
+            ? "Waiting for TIDAL to allow Waves..."
+            : "Waiting for the TIDAL sign-in..."
+          : "Sign in with TIDAL"}
+      </Button>
       {loginError && (
         <div className="max-w-md space-y-2 text-center">
-          <p className="text-sm text-destructive">{loginError}</p>
-          {credentialsConfigured && (
-            <p className="text-xs text-muted-foreground">
-              Make sure your system keyring is unlocked, then try again.
-            </p>
-          )}
+          <p role="alert" className="text-sm text-destructive">
+            {loginError}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            If it keeps failing, make sure your system keyring is unlocked and try again.
+          </p>
         </div>
       )}
     </main>

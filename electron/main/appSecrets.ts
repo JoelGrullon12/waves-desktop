@@ -5,8 +5,8 @@ import { dataDirectory, systemDataDirectory } from "./appDataLocation";
 import { writePrivateFile } from "./privateFile";
 
 // Values that must not sit in plain text next to the settings: the TIDAL
-// dashboard credentials, the Turso database token and the phone remote's
-// pairing token. They are kept together in one file encrypted with
+// dashboard credentials, the Turso database token, the Google account's
+// refresh token and the phone remote's pairing token. They are kept together in one file encrypted with
 // safeStorage (DPAPI on Windows, the keyring on Linux) and readable only by
 // this OS user. No IPC handler ever returns them.
 
@@ -20,6 +20,9 @@ export interface AppSecrets {
   tursoDatabaseUrl?: string;
   tursoAuthToken?: string;
   remotePairingToken?: string;
+  // Google account connected for the play count sync (googleAuth.ts).
+  googleRefreshToken?: string;
+  googleAccountEmail?: string;
 }
 
 export type AppSecretsChange = { [Key in keyof AppSecrets]?: string | null };

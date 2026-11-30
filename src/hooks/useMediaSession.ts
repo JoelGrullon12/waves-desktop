@@ -61,10 +61,13 @@ export function useMediaSession(): void {
     if (!mediaSessionSupported() || !currentTrack) return;
     const total = duration || currentTrack.duration;
     if (total <= 0) return;
+    // Right after a track change the position can still be the previous
+    // track's (or a few ms past the end); Chromium throws on a position beyond
+    // the duration, and an exception in an effect takes the whole window down.
     navigator.mediaSession.setPositionState({
       duration: total,
       playbackRate: 1,
-      position,
+      position: Math.min(Math.max(0, position), total),
     });
   }, [position, duration, currentTrack]);
 }

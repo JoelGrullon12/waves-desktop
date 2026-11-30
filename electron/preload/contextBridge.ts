@@ -4,7 +4,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 // every renderer call goes through an ipcRenderer.invoke() over the preload.
 contextBridge.exposeInMainWorld("api", {
   getCredentialsStatus: () => ipcRenderer.invoke("credentials:get-status"),
-  saveCredentials: (clientId: string, clientSecret: string) =>
+  saveCredentials: (clientId: string, clientSecret: string | null) =>
     ipcRenderer.invoke("credentials:save", clientId, clientSecret),
   clearCredentials: () => ipcRenderer.invoke("credentials:clear"),
 
@@ -16,6 +16,11 @@ contextBridge.exposeInMainWorld("api", {
   login: () => ipcRenderer.invoke("auth:login"),
   logout: () => ipcRenderer.invoke("auth:logout"),
   isAuthenticated: () => ipcRenderer.invoke("auth:is-authenticated"),
+  onSessionEnded: (listener: () => void) => {
+    const forward = () => listener();
+    ipcRenderer.on("session:ended", forward);
+    return () => ipcRenderer.removeListener("session:ended", forward);
+  },
 
   searchTracks: (query: string) => ipcRenderer.invoke("catalog:search-tracks", query),
   getAlbumTracksPage: (albumId: string, cursor: string | null) =>
@@ -41,7 +46,8 @@ contextBridge.exposeInMainWorld("api", {
   getMixDetail: (mixType: string, mixId: string) =>
     ipcRenderer.invoke("catalog:get-mix-detail", mixType, mixId),
 
-  getReleasesFeed: () => ipcRenderer.invoke("catalog:get-releases-feed"),
+  getReleasesFeed: (forceRefresh?: boolean) =>
+    ipcRenderer.invoke("catalog:get-releases-feed", forceRefresh === true),
   getArtistDetail: (artistId: string) => ipcRenderer.invoke("library:get-artist-detail", artistId),
   getArtistTracksPage: (artistId: string, cursor: string | null) =>
     ipcRenderer.invoke("library:get-artist-tracks-page", artistId, cursor),
@@ -93,6 +99,9 @@ contextBridge.exposeInMainWorld("api", {
   saveSyncConfig: (databaseUrl: string, authToken: string) =>
     ipcRenderer.invoke("sync:save-config", databaseUrl, authToken),
   clearSyncConfig: () => ipcRenderer.invoke("sync:clear-config"),
+  connectGoogleSync: () => ipcRenderer.invoke("sync:google-connect"),
+  disconnectGoogleSync: (deleteCloudCopy: boolean) =>
+    ipcRenderer.invoke("sync:google-disconnect", deleteCloudCopy === true),
 
   getRemoteControlInfo: () => ipcRenderer.invoke("remote:get-info"),
   setRemoteControlEnabled: (enabled: boolean) => ipcRenderer.invoke("remote:set-enabled", enabled),

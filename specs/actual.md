@@ -1,40 +1,37 @@
-# Sesión actual — Phase 11: detalles extra (y prueba real del updater)
+# Sesión actual — publicar la 0.7.0 y empezar la Phase 11 (detalles)
 
-Estado: ⏳ por empezar (abrir con `/flow:start`). Sesión anterior: Phase 10 (updater, 0.6.0),
-archivada en `specs/history/2026-11-28-updater-0.6.0.md`.
+Estado: ⏳ por empezar (abrir con `/flow:start` en modo Plan).
+Sesión anterior: la Phase P (plug and play, 0.7.0), archivada en
+`specs/history/2026-11-30-plug-and-play-0.7.0.md`.
 
 ## Objetivo
-Los cambios que el usuario elija de la Phase 11 (`ROADMAP.md`), publicados como la siguiente
-versión, que sirve además de **prueba real del updater**: la 0.6.0 instalada debe actualizarse sola
-a ella en Windows (nsis) y en Linux (AppImage).
+1. Terminar la 0.7.0: subir Windows al borrador, publicarlo y hacer la prueba real del updater.
+2. Empezar la Phase 11 (`ROADMAP.md`): detalles visuales y mejora del control remoto.
 
-## Plan (prellenado desde "Pendiente" de la sesión anterior; repasar al abrir)
-- [ ] Si falta: `npm run release:win` en el PC con Windows (sube el `.exe` firmado con VMP, su
-  blockmap y `latest.yml` al borrador `v0.6.0`) y publicar el borrador con las notas.
-- [ ] Instalar la 0.6.0 a mano: Windows encima de la 0.5.1 (conserva datos y sesión); AppImage en
-  Linux.
-- [ ] Cambios de la Phase 11 que pida el usuario (ver Preguntas abiertas).
-- [ ] Publicar la versión siguiente y probar el ciclo: se ofrece, "Download" (diferencial en el
-  log), "Restart to update", arranca la nueva, reproduce FULL (VMP en Windows) y conserva
-  `settings.ini`, BD, `app-secrets` y sesión. Si se publica como beta (`-beta.1`), probar además
-  que con el interruptor beta apagado no se ofrece.
-- [ ] Probar "Change location…" de la carpeta de datos desde la AppImage (relanza `$APPIMAGE`).
-
-**Criterio de aceptación** (Phase 10, pendiente de la prueba real): desde una versión con updater,
-publicar una release en GitHub basta para que Windows (nsis) y Linux (AppImage) se actualicen sin
-reinstalar a mano, reproduzcan FULL y conserven configuración, BD y sesión.
+## Plan (prellenado desde el pendiente de la sesión anterior)
+- [ ] Windows: añadir `WAVES_GOOGLE_CLIENT_SECRET` al `.env` del PC, `git pull`,
+  `npm run release:win` (sube al borrador `v0.7.0`), y publicar el borrador a mano en GitHub.
+- [ ] Google Auth Platform → Audience: "In production"; las páginas de `docs/` cargan en GitHub Pages
+  (`https://joelgrullon12.github.io/waves-desktop/` y `/privacy.html`).
+- [ ] Prueba real del updater: 0.6.0 instalada (Windows nsis y AppImage) → ofrece, descarga e
+  instala la 0.7.0. Si falta, instalar antes la 0.6.0 a mano.
+- [ ] Criterio de aceptación de la Phase P con la build empaquetada: perfil limpio, un solo login,
+  FULL, biblioteca; "Continue with Google" en dos equipos.
+- [ ] Repetir "Change location…" con la AppImage 0.7.0 (perfil de prueba:
+  `WAVES_USER_DATA_DIRECTORY=/tmp/waves-prueba`); la 0.6.0 no volvía a abrir (arreglado en 0.7.0).
+- [ ] Phase 11: planificar con el usuario a partir de `ROADMAP.md`.
 
 ## Preguntas abiertas
-- ¿Qué cambios de la Phase 11 entran en la próxima versión? Recomendado: un bloque pequeño de
-  "Detalles visuales" para publicar pronto y probar el updater.
-  Respuesta:
-- ¿Número de versión? Recomendado: `0.7.0` estable (o `0.7.0-beta.1` si se quiere probar también
-  el canal beta).
-  Respuesta:
+1. **Límite por client id.** Todas las copias comparten unas 2-3 peticiones/s de la app `Waves`
+   (unas decenas de personas navegando a la vez; escuchar no cuenta). ¿Seguir así, pedir a TIDAL el
+   modo de producción, o algo más? *Recomendado:* seguir y pedir producción en paralelo; quien
+   necesite más usa su propia app en Ajustes.
 
-## Hecho
+   Respuesta:
 
 ## Decisiones
+
+## Hecho
 
 ## Pendiente / próximos pasos
 

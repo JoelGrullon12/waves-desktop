@@ -49,6 +49,17 @@ function gitOutput(args) {
   return result.stdout.trim();
 }
 
+// The value electron.vite.config.ts compiles in: the shell wins over .env.
+function googleClientSecretForBuild() {
+  if (process.env.WAVES_GOOGLE_CLIENT_SECRET?.trim()) return process.env.WAVES_GOOGLE_CLIENT_SECRET.trim();
+  const envFile = join(projectRoot, ".env");
+  if (!existsSync(envFile)) return "";
+  const line = readFileSync(envFile, "utf8")
+    .split(/\r?\n/)
+    .find((entry) => entry.trim().startsWith("WAVES_GOOGLE_CLIENT_SECRET="));
+  return line ? line.slice(line.indexOf("=") + 1).trim().replace(/^["']|["']$/g, "") : "";
+}
+
 // Everything a published release must satisfy, checked before any packaging.
 function checkReleaseRequirements() {
   if (!process.env.GH_TOKEN) {
@@ -64,6 +75,15 @@ function checkReleaseRequirements() {
     if (process.env.WAVES_SKIP_VMP === "1") {
       refuseRelease("WAVES_SKIP_VMP=1 would publish a build TIDAL refuses to play (no VMP signature).");
     }
+  }
+  // Without it the build can not sign in to Google and the play count sync is
+  // off for every user of the release (see googleAuth.ts).
+  if (!googleClientSecretForBuild()) {
+    refuseRelease(
+      "WAVES_GOOGLE_CLIENT_SECRET is not set (in .env or the shell). It is compiled into the " +
+        "build so Google sign-in works; get it from Google Cloud → Clients → your desktop client " +
+        "(a fork also sets WAVES_GOOGLE_CLIENT_ID; see the README, \"Your own build or fork\").",
+    );
   }
   // Untracked files (local notes) do not end up in the build and do not count.
   const trackedChanges = gitOutput(["status", "--porcelain", "--untracked-files=no"]);

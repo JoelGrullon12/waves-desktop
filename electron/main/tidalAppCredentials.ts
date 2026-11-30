@@ -6,14 +6,16 @@ import {
   type TidalAppCredentials,
 } from "./validation";
 
-// TIDAL developer-dashboard credentials. They are asked for on first launch
-// (and can be changed in Settings) and kept with the other secrets, encrypted
-// in the data folder, so a packaged build never ships with them.
+// Which TIDAL developer app the Dashboard sign-in uses. By default it is Waves'
+// own app (a public client, see DEFAULT_TIDAL_CLIENT_ID); a user can bring
+// their own in Settings, kept with the other secrets, encrypted in the data
+// folder, and TIDAL_CLIENT_ID in .env overrides both for development.
 
 function loadStoredCredentials(): TidalAppCredentials | null {
   const secrets = readAppSecrets();
+  if (!secrets.tidalClientId) return null;
   try {
-    return parseTidalAppCredentials(secrets.tidalClientId, secrets.tidalClientSecret);
+    return parseTidalAppCredentials(secrets.tidalClientId, secrets.tidalClientSecret ?? null);
   } catch {
     return null;
   }
@@ -24,16 +26,16 @@ function resolveCredentials() {
 }
 
 export function getTidalAppCredentials(): TidalAppCredentials {
+  return resolveCredentials().credentials;
+}
+
+function credentialsStatus() {
   const resolved = resolveCredentials();
-  if (!resolved) throw new Error("TIDAL application credentials are not configured.");
-  return resolved.credentials;
+  return { configured: true, source: resolved.source, clientId: resolved.credentials.clientId };
 }
 
 export function registerCredentialHandlers(): void {
-  handleTrusted("credentials:get-status", () => {
-    const resolved = resolveCredentials();
-    return { configured: resolved !== null, source: resolved?.source ?? null };
-  });
+  handleTrusted("credentials:get-status", () => credentialsStatus());
 
   handleTrusted("credentials:save", (_event, clientId, clientSecret) => {
     try {
@@ -45,11 +47,10 @@ export function registerCredentialHandlers(): void {
     }
   });
 
-  // The renderer logs out first: tokens minted for one client are useless
-  // with another.
+  // Back to Waves' own app. The renderer logs out first: tokens minted for one
+  // client are useless with another.
   handleTrusted("credentials:clear", () => {
     updateAppSecrets({ tidalClientId: null, tidalClientSecret: null });
-    const resolved = resolveCredentials();
-    return { configured: resolved !== null, source: resolved?.source ?? null };
+    return credentialsStatus();
   });
 }

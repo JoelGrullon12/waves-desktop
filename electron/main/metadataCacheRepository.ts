@@ -46,7 +46,13 @@ export class MetadataCacheRepository {
 
   // Replaces one collection (the liked songs or a playlist) with `tracks`, in
   // order.
-  replaceCollection(collectionId: string, kind: "liked" | "playlist", title: string, tracks: Track[]): void {
+  replaceCollection(
+    collectionId: string,
+    kind: "liked" | "playlist",
+    title: string,
+    tracks: Track[],
+    sourceModifiedAt: string | null = null,
+  ): void {
     const upsertTrack = this.databaseConnection.prepare(
       `INSERT INTO cached_tracks (track_id, payload) VALUES (?, ?)
        ON CONFLICT(track_id) DO UPDATE SET payload = excluded.payload`,
@@ -57,11 +63,13 @@ export class MetadataCacheRepository {
     this.inTransaction(() => {
       this.databaseConnection
         .prepare(
-          `INSERT INTO cached_collections (collection_id, kind, title, refreshed_at) VALUES (?, ?, ?, ?)
+          `INSERT INTO cached_collections (collection_id, kind, title, refreshed_at, source_modified_at)
+           VALUES (?, ?, ?, ?, ?)
            ON CONFLICT(collection_id) DO UPDATE SET
-             kind = excluded.kind, title = excluded.title, refreshed_at = excluded.refreshed_at`,
+             kind = excluded.kind, title = excluded.title, refreshed_at = excluded.refreshed_at,
+             source_modified_at = excluded.source_modified_at`,
         )
-        .run(collectionId, kind, title, new Date().toISOString());
+        .run(collectionId, kind, title, new Date().toISOString(), sourceModifiedAt);
       this.databaseConnection
         .prepare("DELETE FROM cached_collection_items WHERE collection_id = ?")
         .run(collectionId);
@@ -143,6 +151,62 @@ export class MetadataCacheRepository {
     );
   }
 
+  // Ids of a collection in order; null when it was never copied.
+  collectionTrackIds(collectionId: string): string[] | null {
+    const exists = this.databaseConnection
+      .prepare("SELECT 1 FROM cached_collections WHERE collection_id = ?")
+      .get(collectionId);
+    if (!exists) return null;
+    return (
+      this.databaseConnection
+        .prepare("SELECT track_id FROM cached_collection_items WHERE collection_id = ? ORDER BY position")
+        .all(collectionId) as unknown as Array<{ track_id: string }>
+    ).map((row) => row.track_id);
+  }
+
+  // The copied tracks among `trackIds`.
+  tracksByIds(trackIds: string[]): Map<string, Track> {
+    const all = this.allTracks();
+    const found = new Map<string, Track>();
+    for (const trackId of trackIds) {
+      const track = all.get(trackId);
+      if (track) found.set(trackId, track);
+    }
+    return found;
+  }
+
+  // TIDAL's modification date of each copied playlist, as it was when copied.
+  playlistModificationDates(): Map<string, string | null> {
+    const rows = this.databaseConnection
+      .prepare("SELECT collection_id, source_modified_at FROM cached_collections WHERE kind = 'playlist'")
+      .all() as unknown as Array<{ collection_id: string; source_modified_at: string | null }>;
+    return new Map(rows.map((row) => [row.collection_id, row.source_modified_at]));
+  }
+
+  // A playlist checked and found unchanged counts as refreshed now; its title
+  // may still have changed.
+  markUnchanged(collectionId: string, title: string): void {
+    this.databaseConnection
+      .prepare("UPDATE cached_collections SET refreshed_at = ?, title = ? WHERE collection_id = ?")
+      .run(new Date().toISOString(), title, collectionId);
+  }
+
+  state(stateKey: string): string | null {
+    const row = this.databaseConnection
+      .prepare("SELECT state_value FROM metadata_cache_state WHERE state_key = ?")
+      .get(stateKey) as { state_value: string } | undefined;
+    return row?.state_value ?? null;
+  }
+
+  setState(stateKey: string, stateValue: string): void {
+    this.databaseConnection
+      .prepare(
+        `INSERT INTO metadata_cache_state (state_key, state_value) VALUES (?, ?)
+         ON CONFLICT(state_key) DO UPDATE SET state_value = excluded.state_value`,
+      )
+      .run(stateKey, stateValue);
+  }
+
   // For each track, the playlists it is in.
   playlistsContaining(trackIds: string[]): Map<string, CachedPlaylistReference[]> {
     const wanted = new Set(trackIds);
@@ -201,7 +265,8 @@ export class MetadataCacheRepository {
   clear(): void {
     this.inTransaction(() => {
       this.databaseConnection.exec(
-        "DELETE FROM cached_collection_items; DELETE FROM cached_collections; DELETE FROM cached_tracks;",
+        "DELETE FROM cached_collection_items; DELETE FROM cached_collections; DELETE FROM cached_tracks;" +
+          " DELETE FROM metadata_cache_state;",
       );
     });
   }

@@ -4,7 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { writePrivateFile } from "./privateFile";
 import { handleTrusted } from "./secureIpc";
-import { authorizationCodeFromRedirect } from "./validation";
+import { forgetAccount } from "./tidalApiClient";
+import { reportSessionEnded } from "./sessionEvents";
+import { oauthRedirectResult } from "./validation";
 
 // First-party web session for full-length playback.
 //
@@ -163,6 +165,16 @@ async function exchangeWebCode(code: string, codeVerifier: string): Promise<WebT
   };
 }
 
+class WebTokenRefreshError extends Error {
+  constructor(
+    readonly status: number,
+    body: string,
+  ) {
+    super(`TIDAL web token refresh failed (${status}): ${body}`);
+    this.name = "WebTokenRefreshError";
+  }
+}
+
 async function refreshWebSession(bundle: WebTokenBundle): Promise<WebTokenBundle> {
   if (!bundle.refreshToken) {
     throw new Error("TIDAL web session has no refresh token.");
@@ -183,7 +195,7 @@ async function refreshWebSession(bundle: WebTokenBundle): Promise<WebTokenBundle
   });
   if (!response.ok) {
     const body = await response.text();
-    throw new Error(`TIDAL web token refresh failed (${response.status}): ${body}`);
+    throw new WebTokenRefreshError(response.status, body);
   }
   const data = (await response.json()) as {
     access_token?: string;
@@ -205,14 +217,29 @@ async function refreshWebSession(bundle: WebTokenBundle): Promise<WebTokenBundle
   return updated;
 }
 
+// Only one refresh at a time: TIDAL rotates refresh tokens, so a second
+// concurrent refresh would send the token the first one just retired.
+let refreshInFlight: Promise<WebTokenBundle> | null = null;
+
 export async function getValidWebAccessToken(): Promise<string | null> {
   const session = loadWebSession();
   if (!session) return null;
   if (isWebSessionFresh(session)) return session.accessToken;
+  refreshInFlight ??= refreshWebSession(session).finally(() => {
+    refreshInFlight = null;
+  });
   try {
-    const refreshed = await refreshWebSession(session);
-    return refreshed.accessToken;
-  } catch {
+    return (await refreshInFlight).accessToken;
+  } catch (error) {
+    // TIDAL refuses the refresh token: the session is over, and keeping the
+    // file would show "connected" while nothing can play.
+    if (error instanceof WebTokenRefreshError && (error.status === 400 || error.status === 401)) {
+      console.warn(`web-login: the web session expired (refresh answered ${error.status}); signing out`);
+      await logoutWebSession();
+      reportSessionEnded();
+    } else {
+      console.warn(`web-login: could not refresh the web session: ${error instanceof Error ? error.message : error}`);
+    }
     return null;
   }
 }
@@ -222,6 +249,8 @@ export function isWebSessionConnected(): boolean {
 }
 
 export async function logoutWebSession(): Promise<void> {
+  // The next account may live in another country.
+  forgetAccount();
   // The engine window must be gone before its storage is cleared.
   webSessionListener?.(false);
   const filePath = webSessionFilePath();
@@ -233,12 +262,26 @@ export async function logoutWebSession(): Promise<void> {
   await session.fromPartition(TIDAL_WEB_PARTITION).clearStorageData();
 }
 
-function captureAuthorizationCode(authorizeUrl: string): Promise<string> {
-  return new Promise<string>((resolve, reject) => {
+export interface CapturedAuthorization {
+  code: string;
+  state: string | null;
+}
+
+// Opens TIDAL's sign-in page in an app-owned window on the web partition and
+// resolves with the code of the redirect to `redirectUri`, which the window
+// never loads. Both sign-ins use it: the web session's (redirect to tidal.com)
+// and the Dashboard app's (redirect to the loopback URL). Sharing the partition
+// means the second one finds the user already signed in.
+export function captureAuthorizationCode(
+  authorizeUrl: string,
+  redirectUri: string = WEB_REDIRECT_URI,
+  title = "Sign in to TIDAL",
+): Promise<CapturedAuthorization> {
+  return new Promise<CapturedAuthorization>((resolve, reject) => {
     const loginWindow = new BrowserWindow({
       width: 480,
       height: 740,
-      title: "Sign in to TIDAL",
+      title,
       autoHideMenuBar: true,
       parent: BrowserWindow.getAllWindows()[0],
       webPreferences: {
@@ -266,11 +309,15 @@ function captureAuthorizationCode(authorizeUrl: string): Promise<string> {
     );
 
     const inspectNavigation = (event: { preventDefault: () => void }, url: string): void => {
-      const code = authorizationCodeFromRedirect(url, WEB_REDIRECT_URI);
-      if (!code) return;
-      // Stop the window from loading tidal.com; only the code matters.
+      const result = oauthRedirectResult(url, redirectUri);
+      if (!result) return;
+      // Stop the window from loading the redirect page; only the answer matters.
       event.preventDefault();
-      finish(() => resolve(code));
+      if ("error" in result) {
+        finish(() => reject(new Error(`TIDAL refused the sign-in (${result.error}).`)));
+        return;
+      }
+      finish(() => resolve({ code: result.code, state: result.state }));
     };
 
     const { webContents } = loginWindow;
@@ -375,9 +422,7 @@ function captureAuthorizationCode(authorizeUrl: string): Promise<string> {
 async function loginWithSignInWindow(): Promise<WebLoginResult> {
   if (await getValidWebAccessToken()) return { success: true };
   const { codeVerifier, codeChallenge } = generatePkcePair();
-  const code = await captureAuthorizationCode(
-    buildAuthorizationUrl("r_usr w_usr", codeChallenge),
-  );
+  const { code } = await captureAuthorizationCode(buildAuthorizationUrl("r_usr w_usr", codeChallenge));
   saveWebSession(await exchangeWebCode(code, codeVerifier));
   webSessionListener?.(true);
   return { success: true };

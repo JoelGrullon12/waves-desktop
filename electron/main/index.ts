@@ -10,7 +10,7 @@ import { closeDatabase, DATABASE_FILES, initializeDatabase, isDatabaseInDataDire
 import { registerLibraryHandlers } from "./libraryCatalog";
 import { CACHE_STATUS_CHANNEL, getMetadataCache, registerMetadataCacheHandlers } from "./metadataCache";
 import { registerApiExplorer } from "./tidalApiClient";
-import { registerStatsHandlers, setPlayCountedListener } from "./playCountRepository";
+import { preparePlayCounts, registerStatsHandlers, setPlayCountedListener } from "./playCountRepository";
 import { SETTINGS_FILE } from "./preferencesFile";
 import { initializePreferences, registerPreferencesHandlers } from "./preferencesRepository";
 import {
@@ -19,6 +19,7 @@ import {
   REMOTE_COMMAND_CHANNEL,
 } from "./remoteControl";
 import { configureTrustedRenderer } from "./secureIpc";
+import { onSessionEnded, SESSION_ENDED_CHANNEL } from "./sessionEvents";
 import { registerCredentialHandlers } from "./tidalAppCredentials";
 import { registerTrackDetailsHandlers } from "./trackDetails";
 import { registerPlaylistEditingHandlers } from "./playlistEditing";
@@ -29,7 +30,8 @@ import {
   tidalWebPlayer,
 } from "./tidalWebPlayer";
 import { registerWebSessionHandlers, setWebSessionListener } from "./webSessionAuth";
-import { pushPlayedTrack, registerSyncHandlers, startTursoSync } from "./tursoSync";
+import { pushPlayedTrack, registerSyncHandlers, startPlayCountSync } from "./playCountSync";
+import { isTursoConfigured } from "./tursoSync";
 import { installWidevineFromCache, type WidevineInstallResult } from "./widevineInstaller";
 
 // Debug only: run against a copy of the profile (TIDAL session, Widevine, data)
@@ -118,7 +120,11 @@ async function createWindow(): Promise<void> {
   const stopForwardingUpdaterStatus = getAppUpdateService().onStatus((status) => {
     sendToRenderer(mainWindow, UPDATER_STATUS_CHANNEL, status);
   });
+  const stopForwardingSessionEnded = onSessionEnded(() =>
+    sendToRenderer(mainWindow, SESSION_ENDED_CHANNEL, null),
+  );
   mainWindow.on("closed", () => {
+    stopForwardingSessionEnded();
     stopForwardingCacheStatus();
     stopForwardingUpdaterStatus();
     void getRemoteControl().stop();
@@ -240,10 +246,11 @@ app.whenReady().then(async () => {
     movableFiles: () => [SETTINGS_FILE, SECRETS_FILE, ...(isDatabaseInDataDirectory() ? DATABASE_FILES : [])],
     releaseFiles: closeDatabase,
   });
+  preparePlayCounts(isTursoConfigured());
   registerStatsHandlers();
   registerSyncHandlers();
   setPlayCountedListener(pushPlayedTrack);
-  void startTursoSync();
+  void startPlayCountSync();
   registerRemoteControlHandlers();
   registerMetadataCacheHandlers();
   registerUpdaterHandlers();

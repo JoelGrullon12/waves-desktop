@@ -19,6 +19,12 @@ const HOME_QUERY_OPTIONS = {
   staleTime: 5 * 60 * 1000,
   gcTime: 30 * 60 * 1000,
 } as const;
+// Mixes and recent albums are also kept on disk by the main process for
+// hours; going back to Home within the session should not even ask for them.
+const HOME_SLOW_ROW_OPTIONS = {
+  staleTime: 60 * 60 * 1000,
+  gcTime: 6 * 60 * 60 * 1000,
+} as const;
 
 function playlistHasType(playlist: PlaylistSummary, types: string[]): boolean {
   const playlistType = (playlist.playlistType ?? "").toUpperCase();
@@ -139,7 +145,7 @@ export function HomeView() {
       if (!result.success) throw new Error(result.error);
       return result.data;
     },
-    ...HOME_QUERY_OPTIONS,
+    ...HOME_SLOW_ROW_OPTIONS,
   });
 
   const recentAlbumsQuery = useQuery({
@@ -149,7 +155,7 @@ export function HomeView() {
       if (!result.success) throw new Error(result.error);
       return result.data;
     },
-    ...HOME_QUERY_OPTIONS,
+    ...HOME_SLOW_ROW_OPTIONS,
   });
 
   const myMixesQuery = useQuery({
@@ -159,7 +165,7 @@ export function HomeView() {
       if (!result.success) throw new Error(result.error);
       return result.data;
     },
-    ...HOME_QUERY_OPTIONS,
+    ...HOME_SLOW_ROW_OPTIONS,
   });
 
   const libraryCards = useMemo(

@@ -4,12 +4,13 @@ import { SettingsField } from "@/components/settings/SettingsField";
 import { SettingsSection } from "@/components/settings/SettingsSection";
 import { Button } from "@/components/ui/button";
 import { useLogout } from "@/hooks/useLogout";
-import { useSessionStore } from "@/store/sessionStore";
 
 const QUERY_KEY = ["credentials-status"];
 
-// The client id and secret of the user's app in the TIDAL developer dashboard.
-// Changing or removing them signs out: the session belongs to the old app.
+// Advanced: which TIDAL developer app reads the catalog and the library. By
+// default it is Waves' own, shared by every copy; a user can bring their own
+// from the TIDAL developer dashboard (for example to have its rate limit to
+// themselves). Changing it signs out: the session belongs to the old app.
 export function TidalAppSection() {
   const queryClient = useQueryClient();
   const handleLogout = useLogout();
@@ -22,32 +23,30 @@ export function TidalAppSection() {
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    const result = await window.api.saveCredentials(clientId, clientSecret);
+    const result = await window.api.saveCredentials(clientId, clientSecret || null);
     if (!result.success) {
       setFormError(result.error ?? "Could not save the credentials.");
       return;
     }
     await handleLogout();
-    useSessionStore.setState({ credentialsConfigured: true });
   };
 
-  const remove = async () => {
+  const switchToWavesApp = async () => {
     await handleLogout();
-    const status = await window.api.clearCredentials();
-    useSessionStore.setState({ credentialsConfigured: status.configured });
+    await window.api.clearCredentials();
     await queryClient.invalidateQueries({ queryKey: QUERY_KEY });
   };
 
+  const description =
+    source === "env"
+      ? "Advanced. The app comes from TIDAL_CLIENT_ID (and TIDAL_CLIENT_SECRET) in the .env file."
+      : source === "stored"
+        ? `Advanced. Your own app from the TIDAL developer dashboard (client ID ${statusQuery.data?.clientId}). Changing it signs you out.`
+        : "Advanced. Waves signs in through its own TIDAL app, shared by every copy. You can use your own app from the TIDAL developer dashboard instead; changing it signs you out.";
+
   return (
-    <SettingsSection
-      title="TIDAL app"
-      description={
-        source === "env"
-          ? "The client ID and secret come from TIDAL_CLIENT_ID and TIDAL_CLIENT_SECRET in the .env file."
-          : "The client ID and secret of your app in the TIDAL developer dashboard, kept encrypted on this device. Changing them signs you out."
-      }
-    >
-      {source === "stored" && !isEditing && (
+    <SettingsSection title="TIDAL developer app" description={description}>
+      {source !== "env" && !isEditing && (
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
@@ -59,15 +58,21 @@ export function TidalAppSection() {
               setIsEditing(true);
             }}
           >
-            Change credentials
+            {source === "stored" ? "Change my app" : "Use my own app"}
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => void remove()}>
-            Remove and sign out
-          </Button>
+          {source === "stored" && (
+            <Button variant="ghost" size="sm" onClick={() => void switchToWavesApp()}>
+              Use Waves' app and sign out
+            </Button>
+          )}
         </div>
       )}
       {isEditing && (
         <form onSubmit={(event) => void save(event)} className="flex max-w-xl flex-col gap-3">
+          <p className="text-xs text-muted-foreground">
+            The app's redirect URI must be exactly http://127.0.0.1:8899/tidal-callback. Leave the
+            secret empty if the app is used as a public client.
+          </p>
           <SettingsField
             label="Client ID"
             value={clientId}
@@ -77,13 +82,12 @@ export function TidalAppSection() {
             required
           />
           <SettingsField
-            label="Client secret"
+            label="Client secret (optional)"
             type="password"
             value={clientSecret}
             onChange={(event) => setClientSecret(event.target.value)}
             autoComplete="off"
             spellCheck={false}
-            required
           />
           {formError && (
             <p role="alert" className="text-sm text-destructive">

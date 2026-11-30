@@ -4,7 +4,7 @@ import type { EnginePlayFailure } from "@/types/player";
 // reported; the message is what the user reads.
 const FAILURE_MESSAGES: Record<EnginePlayFailure, string> = {
   "engine-unavailable": "The TIDAL web player could not be controlled. It may have changed.",
-  "not-logged-in": "Full playback is not connected. Connect your TIDAL session in Settings.",
+  "not-logged-in": "The TIDAL playback session is missing. Log out and sign in with TIDAL again.",
   unavailable: "This track is not available on TIDAL.",
   timeout: "TIDAL took too long to start the track.",
   superseded: "Playback was replaced by a newer request.",

@@ -1,9 +1,13 @@
+import { getDatabase } from "./database";
+import { ResponseCache } from "./responseCache";
+import { TrackDetailsCache } from "./trackDetailsCache";
 import { handleTrusted } from "./secureIpc";
 import {
   DEFAULT_COUNTRY_CODE,
   TIDAL_CATALOG_BASE,
   fetchJson,
   httpStatus,
+  onAccountReset,
   requestJson,
   sleep,
 } from "./tidalApiClient";
@@ -748,6 +752,9 @@ export type LibraryChange =
 
 export interface LibraryHooks {
   cachedTracks: (collectionId: string) => Track[] | null;
+  cachedTrackIds: (collectionId: string) => string[] | null;
+  // Copied tracks among the ids (empty when the copy is off).
+  knownTracks: (trackIds: string[]) => Map<string, Track>;
   onChange: (change: LibraryChange) => void;
 }
 
@@ -770,7 +777,48 @@ function cachedFirstPage(collectionId: string, cursor: string | null): TrackPage
   return tracks ? { tracks, nextCursor: null } : null;
 }
 
+// Home's rows and the releases feed walk the followed artists one request at a
+// time; they change a few times a day at most, so they are kept on disk.
+const HOME_ROW_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+const RELEASES_FEED_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+let responseCache: ResponseCache | null = null;
+let trackDetailsCache: TrackDetailsCache | null = null;
+
+function storedResponses(): ResponseCache {
+  responseCache ??= new ResponseCache(getDatabase());
+  return responseCache;
+}
+
+function storedTrackDetails(): TrackDetailsCache {
+  if (!trackDetailsCache) {
+    trackDetailsCache = new TrackDetailsCache(getDatabase());
+    trackDetailsCache.prune();
+  }
+  return trackDetailsCache;
+}
+
+// Tracks by id for the renderer (queue restore, Favorites, artwork of the
+// liked songs): first from the local library copy, then from the tracks
+// fetched in the last days, and only the rest from TIDAL. The order of the
+// answer follows `trackIds`, like TIDAL's.
+async function rememberedTracksByIds(trackIds: string[]): Promise<Track[]> {
+  const known = libraryHooks?.knownTracks(trackIds) ?? new Map<string, Track>();
+  const stillMissing = trackIds.filter((trackId) => !known.has(trackId));
+  for (const [trackId, track] of storedTrackDetails().get(stillMissing)) known.set(trackId, track);
+  const toFetch = trackIds.filter((trackId) => !known.has(trackId));
+  if (toFetch.length > 0) {
+    const fetched = await getTracksByIds(toFetch);
+    storedTrackDetails().store(fetched);
+    for (const track of fetched) known.set(track.id, track);
+  }
+  return Array.from(new Set(trackIds)).flatMap((trackId) => known.get(trackId) ?? []);
+}
+
 export function registerCatalogHandlers(): void {
+  onAccountReset(() => {
+    storedResponses().clear();
+    storedTrackDetails().clear();
+  });
   handleTrusted("catalog:add-tracks-to-likes", async (_event, rawTrackIds) => {
     const trackIds = requireResourceIdList(rawTrackIds, "track ids");
     await addTracksToLikes(trackIds);
@@ -810,18 +858,30 @@ export function registerCatalogHandlers(): void {
     const cursor = optionalCursor(rawCursor);
     return cachedFirstPage(LIKED_COLLECTION_ID, cursor) ?? getLikedTracksPage(cursor);
   });
-  handleTrusted("catalog:get-liked-track-ids-page", (_event, cursor) =>
-    getLikedTrackIdsPage(optionalCursor(cursor)),
-  );
+  handleTrusted("catalog:get-liked-track-ids-page", (_event, rawCursor) => {
+    const cursor = optionalCursor(rawCursor);
+    // With the local copy on, the whole list of liked ids is already on disk.
+    const cachedIds = cursor ? null : (libraryHooks?.cachedTrackIds(LIKED_COLLECTION_ID) ?? null);
+    return cachedIds ? { ids: cachedIds, nextCursor: null } : getLikedTrackIdsPage(cursor);
+  });
   handleTrusted("catalog:get-tracks-by-ids", (_event, trackIds) =>
-    getTracksByIds(requireResourceIdList(trackIds, "track ids")),
+    rememberedTracksByIds(requireResourceIdList(trackIds, "track ids")),
   );
   handleTrusted("catalog:get-user-playlists", () => getUserPlaylists());
-  handleTrusted("catalog:get-recent-albums", () => getRecentAlbums());
-  handleTrusted("catalog:get-releases-feed", () => getReleasesFeed());
-  handleTrusted("catalog:get-mixes", (_event, relationship) =>
-    getMixes(requireMixRelationship(relationship)),
+  handleTrusted("catalog:get-recent-albums", () =>
+    storedResponses().remember("recent-albums", HOME_ROW_MAX_AGE_MS, getRecentAlbums),
   );
+  handleTrusted("catalog:get-releases-feed", (_event, forceRefresh) =>
+    storedResponses().remember("releases-feed", RELEASES_FEED_MAX_AGE_MS, getReleasesFeed, {
+      force: forceRefresh === true,
+    }),
+  );
+  handleTrusted("catalog:get-mixes", (_event, rawRelationship) => {
+    const relationship = requireMixRelationship(rawRelationship);
+    return storedResponses().remember(`mixes:${relationship}`, HOME_ROW_MAX_AGE_MS, () =>
+      getMixes(relationship),
+    );
+  });
   handleTrusted("catalog:get-mix-tracks-page", (_event, mixType, mixId, cursor) =>
     getMixTracksPage(
       requireCollectionName(mixType, "mix type"),

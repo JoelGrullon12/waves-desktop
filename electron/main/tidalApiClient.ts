@@ -1,5 +1,14 @@
 import axios from "axios";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { getValidAccessToken } from "./auth";
+import {
+  isBotChallenge,
+  RequestCounter,
+  RequestRateLimiter,
+  retryDelayMilliseconds,
+  TIDAL_RATE_LIMIT,
+  type RequestPriority,
+} from "./requestRateLimiter";
 import { handleTrusted } from "./secureIpc";
 import { getValidWebAccessToken } from "./webSessionAuth";
 
@@ -28,6 +37,10 @@ export function httpStatus(error: unknown): number | null {
 }
 
 const MAX_RATE_LIMIT_RETRIES = 4;
+// After TIDAL's bot protection answers, the session stays quiet this long.
+const BOT_CHALLENGE_PAUSE_MS = 60_000;
+const REQUEST_SUMMARY_INTERVAL_MS = 10 * 60_000;
+const STARTUP_SUMMARY_DELAY_MS = 2 * 60_000;
 
 // What reaches the renderer (and the terminal) when TIDAL rejects a request:
 // the status and TIDAL's own explanation instead of a dump of the whole HTTP
@@ -59,8 +72,9 @@ function apiErrorDetail(error: unknown): string | null {
 // lists show tracks that then refuse to play.
 let accountCountry: Promise<string> | null = null;
 
-async function fetchAccountCountry(accessToken: string): Promise<string> {
+async function fetchAccountCountry(accessToken: string, session: TidalSession): Promise<string> {
   try {
+    await paceRequest(session);
     const response = await axios.get(`${TIDAL_CATALOG_BASE}/users/me`, {
       timeout: HTTP_TIMEOUT_MS,
       headers: { Accept: JSON_API_MEDIA_TYPE, Authorization: `Bearer ${accessToken}` },
@@ -80,15 +94,35 @@ async function fetchAccountCountry(accessToken: string): Promise<string> {
   return DEFAULT_COUNTRY_CODE;
 }
 
-// Called on logout: the next account may live somewhere else.
-export function forgetAccountCountry(): void {
-  accountCountry = null;
+const accountResetListeners = new Set<() => void>();
+
+// Lets modules that keep per-account data (stored answers, the local library
+// copy) drop it when the account goes away.
+export function onAccountReset(listener: () => void): void {
+  accountResetListeners.add(listener);
 }
 
-async function withAccountCountry(url: string, accessToken: string): Promise<string> {
+// Called on logout: the next account may live somewhere else and must not see
+// anything of this one.
+export function forgetAccount(): void {
+  accountCountry = null;
+  for (const listener of accountResetListeners) {
+    try {
+      listener();
+    } catch (error) {
+      console.warn(`account reset: ${error instanceof Error ? error.message : error}`);
+    }
+  }
+}
+
+async function withAccountCountry(
+  url: string,
+  accessToken: string,
+  session: TidalSession,
+): Promise<string> {
   const parsedUrl = new URL(url);
   if (!parsedUrl.searchParams.has("countryCode")) return url;
-  accountCountry ??= fetchAccountCountry(accessToken);
+  accountCountry ??= fetchAccountCountry(accessToken, session);
   parsedUrl.searchParams.set("countryCode", await accountCountry);
   return parsedUrl.toString();
 }
@@ -102,12 +136,53 @@ type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
 // never leaves the main process, like the other one.
 export type TidalSession = "app" | "web";
 
+// Each sign-in is a different TIDAL client with its own limit, so each gets its
+// own bucket and its own count in the log.
+const rateLimiters: Record<TidalSession, RequestRateLimiter> = {
+  app: new RequestRateLimiter(TIDAL_RATE_LIMIT),
+  web: new RequestRateLimiter(TIDAL_RATE_LIMIT),
+};
+const requestCounters: Record<TidalSession, RequestCounter> = {
+  app: new RequestCounter(),
+  web: new RequestCounter(),
+};
+let requestSummaryTimer: ReturnType<typeof setInterval> | null = null;
+
+function logRequestSummaries(): void {
+  for (const session of ["app", "web"] as const) {
+    const summary = requestCounters[session].takeSummary(session);
+    if (summary) console.info(summary);
+  }
+}
+
+// Work started inside runAsBackground (the local library copy) waits behind
+// whatever the user is looking at. AsyncLocalStorage carries the mark through
+// every await, so the catalog functions do not need an extra parameter.
+const backgroundWork = new AsyncLocalStorage<true>();
+
+export function runAsBackground<T>(work: () => Promise<T>): Promise<T> {
+  return backgroundWork.run(true, work);
+}
+
+async function paceRequest(session: TidalSession): Promise<void> {
+  const priority: RequestPriority = backgroundWork.getStore() ? "background" : "interactive";
+  await rateLimiters[session].acquire(priority);
+  requestCounters[session].countRequest();
+  if (!requestSummaryTimer) {
+    // A first summary soon after start shows what a launch costs; then one
+    // every REQUEST_SUMMARY_INTERVAL.
+    setTimeout(logRequestSummaries, STARTUP_SUMMARY_DELAY_MS).unref();
+    requestSummaryTimer = setInterval(logRequestSummaries, REQUEST_SUMMARY_INTERVAL_MS);
+    requestSummaryTimer.unref();
+  }
+}
+
 async function sessionAccessToken(session: TidalSession): Promise<string> {
   const accessToken = session === "web" ? await getValidWebAccessToken() : await getValidAccessToken();
   if (!accessToken) {
     throw new Error(
       session === "web"
-        ? "Full playback is not connected: lyrics and credits need it."
+        ? "The TIDAL playback session is missing: lyrics and credits need it."
         : "Not authenticated: no valid TIDAL access token.",
     );
   }
@@ -121,9 +196,10 @@ export async function requestJson(
   session: TidalSession = "app",
 ): Promise<unknown> {
   const accessToken = await sessionAccessToken(session);
-  const requestUrl = await withAccountCountry(url, accessToken);
+  const requestUrl = await withAccountCountry(url, accessToken, session);
 
   for (let attempt = 0; ; attempt++) {
+    await paceRequest(session);
     try {
       const response = await axios.request({
         method,
@@ -139,21 +215,30 @@ export async function requestJson(
       return response.data;
     } catch (error) {
       // TIDAL's edge rate-limits short request bursts with HTTP 429 plus a
-      // Retry-After header. Honoring it keeps multi-page catalog reads stable;
-      // we never saw a 429 here that a pause did not clear.
+      // Retry-After header (always 4 s in 2026). Honoring it keeps multi-page
+      // catalog reads stable; we never saw a 429 that a pause did not clear.
       const status = httpStatus(error);
-      if (status === 429 && attempt < MAX_RATE_LIMIT_RETRIES) {
-        const headers = (error as { response?: { headers?: Record<string, string> } }).response
-          ?.headers;
-        const parsedRetryAfter = Number.parseInt(headers?.["retry-after"] ?? "", 10);
-        const retryAfterSeconds = Number.isFinite(parsedRetryAfter) ? parsedRetryAfter : 1;
-        const delayMilliseconds = Math.max(500, retryAfterSeconds * 1000) * (attempt + 1);
-        console.warn(
-          `catalog: rate limited (429), retrying ${url} in ${delayMilliseconds}ms ` +
-            `(attempt ${attempt + 1}/${MAX_RATE_LIMIT_RETRIES})`,
-        );
-        await sleep(delayMilliseconds);
-        continue;
+      const failedResponse = (error as { response?: { headers?: Record<string, string>; data?: unknown } })
+        .response;
+      if (status === 429) {
+        requestCounters[session].countRateLimited();
+        if (attempt < MAX_RATE_LIMIT_RETRIES) {
+          const retryAfter = failedResponse?.headers?.["retry-after"];
+          // The whole session waits, not just this request.
+          rateLimiters[session].pauseFor(retryDelayMilliseconds(retryAfter, 0, () => 0));
+          const delayMilliseconds = retryDelayMilliseconds(retryAfter, attempt);
+          console.warn(
+            `catalog: rate limited (429), retrying ${url} in ${delayMilliseconds}ms ` +
+              `(attempt ${attempt + 1}/${MAX_RATE_LIMIT_RETRIES})`,
+          );
+          await sleep(delayMilliseconds);
+          continue;
+        }
+      }
+      if (isBotChallenge(status, failedResponse?.data)) {
+        rateLimiters[session].pauseFor(BOT_CHALLENGE_PAUSE_MS);
+        console.warn(`catalog: TIDAL's bot protection blocked ${url}; pausing ${session} requests`);
+        throw new TidalApiError(403, method, url, "blocked by TIDAL's bot protection, try again in a minute");
       }
       if (status !== null) throw new TidalApiError(status, method, url, apiErrorDetail(error));
       throw new Error(

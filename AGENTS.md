@@ -16,20 +16,23 @@
 ## Project Name & Purpose
 
 **Waves Desktop** is a personal, self-hosted music player built on top of the TIDAL platform.
-It is built for its author's personal use — one user per copy, signed in with their own TIDAL
-account and developer app. Since 2026-11-17 the repository is public and builds are published as
-GitHub Releases (which also serve the automatic updates), but nothing is hosted for other people:
-no shared server, no shared credentials.
+It started as its author's personal player and is now meant to be usable by anyone with a TIDAL
+subscription: one user per copy, signed in with their own TIDAL account. Since 2026-11-17 the
+repository is public and builds are published as GitHub Releases (which also serve the automatic
+updates). Since 0.7.0 (Phase P) every copy signs in through **Waves' own TIDAL developer app** (a
+public client id in the code, no secret) instead of each user registering one. Nothing is hosted
+for other people: no shared server, no shared data; the only shared thing is that public client id.
 
 Its core purpose is to provide a superior listening experience over the official TIDAL app by adding:
 - Smart shuffle logic that prioritizes lesser-played songs (the most important feature)
-- Cross-device play count synchronization via cloud database
+- Cross-device play count synchronization through the user's own Google Drive (or a Turso database)
 - Mobile remote control from the phone browser (no app install required)
 - A dynamic favorites playlist of top-played tracks in a rolling time window
 
 It runs on **Windows and Linux (Bazzite/Fedora-based)** with identical behavior on both platforms.
-The app must be **plug-and-play**: clone, configure `.env`, `npm install`, `npm start` — done.
-No system-level dependencies beyond Node.js and the OS itself.
+The app must be **plug-and-play**: a user installs it and signs in with TIDAL — nothing else to
+configure (syncing play counts is one "Continue with Google"). A developer clones, `npm install`,
+`npm start`; `.env` is optional. No system-level dependencies beyond Node.js and the OS itself.
 
 ## Why Electron (and not Tauri)
 
@@ -133,7 +136,8 @@ data dir (app name `waves-desktop`).
 | `electron` (`ipcMain`) | IPC server — handles calls from the renderer process |
 | `axios` | HTTP proxy to TIDAL API v2 — credentials never touch the renderer |
 | `node:sqlite` (built-in) | Synchronous SQLite — play counts, preferences, queue state |
-| `@libsql/client` (`/web` entry, HTTP only, no native module) | Turso (cloud SQLite) client for cross-device play count sync |
+| `@libsql/client` (`/web` entry, HTTP only, no native module) | Turso (cloud SQLite) client for the advanced play count sync |
+| `fetch` + `node:http` + `node:zlib` | Google sign-in (loopback + PKCE) and Drive API v3 for the default play count sync — no Google SDK |
 | `ws` + `node:http` | Phone remote: page and WebSocket served on the local network |
 | `qrcode-generator` | (renderer) QR code that pairs a phone with the remote |
 | `dotenv` | Loads `.env` at startup |
@@ -144,10 +148,13 @@ data dir (app name `waves-desktop`).
 A `contextBridge` preload script exposes a typed `window.api` object to the renderer.
 The exact contract is typed once in `src/types/global.d.ts` — that file is the source of
 truth (do not duplicate it into docs). Channel families:
-- `credentials:*` — TIDAL dashboard client id/secret (asked on first launch, editable in Settings)
+- `credentials:*` — which TIDAL developer app signs in: Waves' own (default), the user's own
+  (Settings → advanced, secret optional) or `.env`
 - `app-data:*` — data folder (info, open, move through a native folder picker, back to default)
 - `auth:*` — Dashboard app session (login, logout, is-authenticated). No handler returns a token.
-- `web-auth:*` — first-party web session used by the playback engine (login, logout, is-connected)
+- `web-auth:*` — first-party web session used by the playback engine (login, logout, is-connected).
+  The renderer's single "Sign in with TIDAL" runs web-auth first, then auth (see "Sessions").
+- `session:ended` (event) — TIDAL stopped accepting a refresh token; the app signed out
 - `catalog:get-lyrics` / `catalog:get-track-credits` — lyrics and credits (web session, see below)
 - `library:update-playlist` / `library:*-playlist-cover*` — edit a playlist the user owns (the image
   is picked in a native dialog in the main process)
@@ -157,7 +164,8 @@ truth (do not duplicate it into docs). Channel families:
 - `player:*` — playback engine commands, plus the `player:state` and `player:media-key` events
 - `preferences:*` / `queue:*` — settings and the saved play queue (SQLite)
 - `stats:*` — play counts, smart shuffle order, top played
-- `sync:*` — Turso sync status / run now / get, save (checked first) and clear its settings
+- `sync:*` — play count sync: status / run now / get config; `google-connect` / `google-disconnect`
+  (optionally deleting the Drive copy); Turso `save-config` (checked first) / `clear-config`
 - `remote:*` — phone remote (info, on/off, port, new pairing code, state publishing, `remote:command` event)
 - `cache:*` — local library copy (status, on/off, refresh, search, playlist memberships,
   `cache:status` event)
@@ -174,18 +182,27 @@ reaches a URL. New handlers must follow the same pattern.
 | Technology | Role |
 |---|---|
 | SQLite via `node:sqlite` | Local database — zero config, lives in `app.getPath('userData')` |
-| Turso (libSQL) | Cloud copy of the play counts — cross-device sync |
+| Google Drive / Turso | Cloud copy of the play counts — cross-device sync (see "Play count sync") |
 
 #### Schema
 
 The source of truth is `electron/main/databaseSchema.ts` (`DATABASE_SCHEMA` + `migrateDatabase`
 for changes to existing tables). Tables:
-- `track_plays` (`track_id`, `play_count`, `last_played_at`, `baseline_count`) — `baseline_count`
-  is the level a track enters smart shuffle at; it is local and never synced.
+- `play_events` (`event_id`, `track_id`, `device_id`, `played_at`) — one row per counted play; what
+  the sync exchanges (union by `event_id`).
+- `legacy_play_counts` (`device_id`, `track_id`, `play_count`, `last_played_at`, `shared`) — counts
+  from before play events (0.7.0), per device; synced too.
+- `sync_state` — this device's id and the sync bookmarks (what was read and sent, per backend).
+- `track_plays` (`track_id`, `play_count`, `last_played_at`, `baseline_count`) — the total of each
+  track computed from the two tables above, read by smart shuffle, top played and Favorites.
+  `baseline_count` is the level a track enters smart shuffle at; it is local and never synced.
 - `user_preferences` — no longer used: earlier versions kept the settings here; they are moved
   once into `settings.ini` (see "Configuration and data folder") and the rows are deleted.
 - `queued_tracks` — the play queue as it was when the app closed.
-- `cached_tracks`, `cached_collections`, `cached_collection_items` — the optional local library copy.
+- `cached_tracks`, `cached_collections`, `cached_collection_items`, `metadata_cache_state` — the
+  optional local library copy.
+- `cached_track_details` — tracks fetched by id, kept 3 days (`trackDetailsCache.ts`).
+- `cached_responses` — slow-changing answers (Home rows, releases feed), kept hours (`responseCache.ts`).
 
 No ORM, raw SQL. Repositories take the connection in their constructor so they are unit-tested
 against an in-memory database with the real schema.
@@ -197,7 +214,8 @@ against an in-memory database with the real schema.
 | `openapi.tidal.com/v2` | TIDAL v2 API — catalog, search, playlists, mixes (JSON:API) |
 | `auth.tidal.com/v1/oauth2` | OAuth 2.0 Authorization Code + PKCE |
 | `https://tidal.com/` | TIDAL's web player, loaded in a hidden window — audio playback with Widevine DRM |
-| Turso | Cloud SQLite for play count sync |
+| Google OAuth + Drive API v3 | Default play count sync: the app data folder of the user's own Drive (`drive.appdata`) |
+| Turso | Advanced alternative for the play count sync |
 
 ## Configuration and data folder
 
@@ -212,8 +230,9 @@ In the data folder:
 - `settings.ini` — every renderer setting (keys in `src/lib/preferences.ts`) plus `cache.enabled`,
   `remote.enabled`, `remote.port`, `updates.prerelease`. Hand-written INI reader/writer (`iniFile.ts`), sections from
   the first segment of the dotted key; written atomically (`preferencesFile.ts`).
-- `app-secrets` — one safeStorage-encrypted JSON (`appSecrets.ts`): TIDAL client id/secret,
-  Turso URL/token, the remote's pairing token. No IPC handler returns these values.
+- `app-secrets` — one safeStorage-encrypted JSON (`appSecrets.ts`): the user's own TIDAL client
+  id/secret (only when they chose their own app), Turso URL/token, the Google refresh token and
+  account e-mail, the remote's pairing token. No IPC handler returns these values.
 - `waves-desktop.db` — SQLite (unless `LOCAL_SQLITE_PATH` points elsewhere).
 - `logs/main.log` (`fileLog.ts`, rotated at 2 MB into `main.old.log`) — everything the main
   process prints, renderer errors/warnings, failed loads and crashed processes of the window,
@@ -223,8 +242,8 @@ In the data folder:
   Windows. A page that fails to load shows an error page with the log path instead of staying
   blank; a React render error shows `AppErrorBoundary`.
 
-Settings edits Turso (checked with `SELECT 1` before saving, sync restarts without a relaunch),
-the remote's port and the TIDAL credentials. A value set in `.env` wins over the saved one
+Settings connects Google or edits Turso (checked with `SELECT 1` before saving; the sync restarts
+without a relaunch), the remote's port and, as an advanced option, the user's own TIDAL app. A value set in `.env` wins over the saved one
 (`resolveTidalAppCredentials` / `resolveTursoConfig` in `validation.ts`) and Settings then shows
 it as read-only.
 
@@ -234,7 +253,7 @@ Never commit these. Single `.env` file at the project root, **development only**
 build is configured from Settings). The Electron main process loads it with `dotenv` at startup.
 
 ```env
-# Development override: a packaged build asks for these on first launch
+# Optional development override of Waves' own TIDAL app (secret optional)
 TIDAL_CLIENT_ID=
 TIDAL_CLIENT_SECRET=
 # Dashboard login callback (default http://127.0.0.1:8899/tidal-callback)
@@ -251,18 +270,29 @@ REMOTE_CONTROL_WEBSOCKET_PORT=
 LOCAL_SQLITE_PATH=
 ```
 
-`TIDAL_CLIENT_ID` / `TIDAL_CLIENT_SECRET` are a **development override**: a packaged build asks
-for them on first launch and stores them in `app-secrets`. When both are set in `.env` they win
-over the stored ones (same rule for `TURSO_*` and `REMOTE_CONTROL_WEBSOCKET_PORT`).
+`TIDAL_CLIENT_ID` (+ optional `TIDAL_CLIENT_SECRET`) is a **development override**. Resolution
+(`resolveTidalAppCredentials`): `.env` > the user's own app saved in Settings > Waves' own app
+(`DEFAULT_TIDAL_CLIENT_ID` in `validation.ts`, public client, no secret). Tokens remember the
+client that minted them; switching app signs out. `TURSO_*` and `REMOTE_CONTROL_WEBSOCKET_PORT` in
+`.env` also win over the stored values.
 `TIDAL_REDIRECT_URI` (development only) moves the Dashboard login callback; `resolveOAuthRedirect`
 (`validation.ts`) only accepts loopback `http` with an explicit port and a path, because the app
 listens there itself. Without it the default `http://127.0.0.1:8899/tidal-callback` is used.
 
 Debug-only variables: `WAVES_SHOW_ENGINE=1` (show the engine window), `WAVES_DEBUG_API=1`
-(enable `debug:api-get`), `WAVES_SYNC_TABLE` (Turso table name, to test sync against a
-throwaway table), `WAVES_USER_DATA_DIRECTORY` (absolute path used as `userData`, to run checks
+(enable `debug:api-get`), `WAVES_SYNC_TABLE` (prefix of the Turso tables, to test the sync against
+throwaway tables), `WAVES_USER_DATA_DIRECTORY` (absolute path used as `userData`, to run checks
 against a copy of the profile instead of the real one), `WAVES_DEBUG_COVER_FILE` (with
 `WAVES_DEBUG_API=1`: the image the cover upload uses instead of opening the file dialog).
+
+Build variables: `WAVES_GOOGLE_CLIENT_ID` / `WAVES_GOOGLE_CLIENT_SECRET` — the Google desktop OAuth
+client of the play count sync. Google's token endpoint refuses the exchange without the secret
+("client_secret is missing", 2026-11-28) although Google says a desktop client can not keep it
+confidential. `electron.vite.config.ts` compiles both into the main process from `.env` or the
+shell (the shell wins); an empty id means Waves' own client (in `googleAuth.ts`). The secret is
+never committed, a build without it has the Google sync off (Settings says so), and
+`npm run release:*` refuses to publish without it. A fork sets both to its own client (README,
+"Your own build or fork"). At run time the same variables override the compiled ones.
 
 Release-only variable: `GH_TOKEN` — the developer's GitHub token with write access to the repo's
 releases, exported in the shell for `npm run release:*` only. It is read by electron-builder
@@ -274,16 +304,16 @@ the public releases without a token.
 TIDAL rejects the Authorization Code request (error `11102`) when the `redirect_uri` does not
 exactly match a URI registered in the developer dashboard.
 
-**Default redirect URI:** `http://127.0.0.1:8899/tidal-callback` (development can change it with `TIDAL_REDIRECT_URI`)
+**Redirect URI:** `http://127.0.0.1:8899/tidal-callback` (development can change it with `TIDAL_REDIRECT_URI`)
 
-Setup (one-time):
-1. Open your app in the [TIDAL dashboard](https://developer.tidal.com/dashboard) → edit
-   redirect URI to exactly `http://127.0.0.1:8899/tidal-callback`.
-2. Enable scopes: `user.read`, `collection.read`, `collection.write`, `playlists.read`,
-   `playlists.write`, `playback`, `search.read`.
-3. The default comes from `DEFAULT_OAUTH_REDIRECT_URI` in `electron/main/validation.ts`; in
-   development `TIDAL_REDIRECT_URI` overrides it. Whatever is used must also be registered in
-   the dashboard, character by character.
+Waves' own app (`Waves`, client id `MVzpP0BKuIlpLtVG`, registered by the author on 2026-11-28) has
+it registered. The sign-in runs in an app-owned window on the `persist:tidal-web` partition
+(`captureAuthorizationCode` in `webSessionAuth.ts`), which catches the redirect before it loads, so
+nothing listens on that port; the URI only has to match the registration. A user who brings their
+own app (Settings → advanced) must register the same URI and enable the scopes `user.read`,
+`collection.read`, `collection.write`, `playlists.read`, `playlists.write`, `playback`,
+`search.read`, `recommendations.read`. `DEFAULT_OAUTH_REDIRECT_URI` lives in
+`electron/main/validation.ts`.
 
 Tokens minted before `playback` and `search.read` scopes were added are stale —
 log out and log in once to re-mint.
@@ -349,6 +379,7 @@ waves-desktop/
 ├── AGENTS.md                       # This file (CLAUDE.md imports it)
 ├── ROADMAP.md                      # Product phases & future features
 ├── CLAUDE.md                       # Claude Code rules (imports this file)
+├── docs/                           # GitHub Pages: home page and privacy policy (needed by Google sign-in)
 ├── specs/                          # Session workflow (flujo plugin)
 │   ├── actual.md                   # Current session
 │   └── history/                    # Closed sessions (YYYY-MM-DD-<slug>.md)
@@ -367,7 +398,7 @@ waves-desktop/
 │   ├── main/
 │   │   ├── index.ts                # Entry: creates BrowserWindow, registers all IPC handlers
 │   │   ├── auth.ts                 # OAuth PKCE, safeStorage token encryption/decryption, refresh
-│   │   ├── tidalAppCredentials.ts  # First-launch TIDAL client id/secret (safeStorage) + IPC
+│   │   ├── tidalAppCredentials.ts  # Which TIDAL app signs in (Waves' own, the user's, .env) + IPC
 │   │   ├── webSessionAuth.ts       # First-party web session for FULL playback (sign-in window)
 │   │   ├── tidalWebPlayer.ts       # Playback engine: hidden window with TIDAL's web player
 │   │   ├── tidalWebPlayerScript.ts # Everything specific to TIDAL's page (Redux actions, snapshot)
@@ -381,7 +412,11 @@ waves-desktop/
 │   │   ├── privateFile.ts          # Writes files with mode 0600
 │   │   ├── widevineInstaller.ts    # Unpacks the cached Widevine CRX into userData
 │   │   ├── crxArchive.ts           # CRX3 header + minimal ZIP reader (node:zlib, pure)
-│   │   ├── tidalApiClient.ts       # Authorized requests, 429 retries, account country, debug explorer
+│   │   ├── tidalApiClient.ts       # Authorized requests, rate limiting, 429 retries, account country, debug explorer
+│   │   ├── requestRateLimiter.ts   # Pure: token bucket with interactive/background lanes, retry delay, request count
+│   │   ├── responseCache.ts        # Slow-changing answers (Home rows, releases feed) kept on disk for hours
+│   │   ├── trackDetailsCache.ts    # Tracks fetched by id, kept 3 days
+│   │   ├── sessionEvents.ts        # "session ended" notice from the auth modules to the window
 │   │   ├── catalog.ts              # TIDAL v2 reads and writes (search, albums, playlists, mixes, likes)
 │   │   ├── libraryCatalog.ts       # Artists, collection albums/artists, search of albums/artists/playlists
 │   │   ├── tidalParsers.ts         # Pure JSON:API → Track parsing
@@ -390,8 +425,13 @@ waves-desktop/
 │   │   ├── preferencesRepository.ts # Settings singleton, saved queue + IPC
 │   │   ├── playCountRepository.ts  # Play counts, baselines, top played + IPC
 │   │   ├── smartShuffle.ts         # Pure smart shuffle ordering
-│   │   ├── playSync.ts             # Pure merge rules of the cloud sync
-│   │   ├── tursoSync.ts            # Turso sync service + IPC
+│   │   ├── playSync.ts             # Pure rules of the sync: play events, legacy counts, totals
+│   │   ├── playSyncFile.ts         # Pure: the per-device gzipped file kept in Google Drive
+│   │   ├── playCountSync.ts        # Which sync is active (Drive / Turso / none) + sync:* IPC
+│   │   ├── googleAuth.ts           # Google sign-in (browser, loopback + PKCE), refresh token
+│   │   ├── googleDrive.ts          # Drive API v3 calls on the app data folder (fetch)
+│   │   ├── googleDriveSync.ts      # Drive sync service (one file per device)
+│   │   ├── tursoSync.ts            # Turso sync service and its settings
 │   │   ├── remoteControl.ts        # Phone remote server (node:http + ws) + IPC
 │   │   ├── remoteControlPage.ts    # The self-contained page a phone opens
 │   │   ├── remoteProtocol.ts       # Pure validation of remote commands/state and of the token
@@ -399,6 +439,7 @@ waves-desktop/
 │   │   ├── playlistEditing.ts      # Name, description and cover of a user's playlist + IPC
 │   │   ├── metadataCacheRepository.ts # Local library copy: tables and search
 │   │   ├── metadataCache.ts        # Local library copy: refresh job, mirroring of changes + IPC
+│   │   ├── cacheRefreshPlan.ts     # Pure: skip / incremental / full refresh, liked-list merge
 │   │   ├── appUpdateState.ts       # Pure: whether this copy can update itself, status from updater events
 │   │   └── appUpdater.ts           # Automatic updates (electron-updater, GitHub Releases) + IPC
 │   │
@@ -427,7 +468,7 @@ waves-desktop/
     │   │                           #   ZoomableImage (click-to-enlarge artwork viewer), PlaylistEditDialog,
     │   │                           #   AlbumCredits (an album's credits gathered from its tracks)
     │   ├── player/                 # PlayerBar, QueuePanel, NowPlayingPanel (track details, synced lyrics)
-    │   ├── settings/               # One component per Settings section (sync, remote, cache, TIDAL app, app data, updates)
+    │   ├── settings/               # One component per Settings section (sync, remote, cache, own TIDAL app, app data, updates)
     │   ├── tracks/                 # TrackList, TrackContextMenu, AddToPlaylistsDialog, ArtistLinks
     │   └── ui/                     # shadcn/ui primitives
     │
@@ -637,21 +678,34 @@ The `@tidal-music/*` SDK packages were removed (2026-11-16), together with the I
 tokens to the renderer for them.
 
 ### Sessions and what each one is for
-Two sign-ins exist. The **Dashboard app token** (`auth.ts`, OAuth PKCE with the user's own client
-id) is used for the v2 API (catalog, collection, playlists). The **first-party web session**
-(`webSessionAuth.ts`, web client `49YxDN9a2aFV6RTG`; the older `listen.tidal.com` client
-`CzET4vdadNUFQ5JU` is rejected by TIDAL since 2026-11) signs the `persist:tidal-web` partition in,
-which is what lets the engine play FULL tracks. Without it nothing plays and the player shows
-"Full playback is not connected".
+Two sign-ins exist, but the user signs in once ("Sign in with TIDAL", `sessionStore.signIn`):
+1. The **first-party web session** (`webSessionAuth.ts`, web client `49YxDN9a2aFV6RTG`; the older
+   `listen.tidal.com` client `CzET4vdadNUFQ5JU` is rejected by TIDAL since 2026-11) signs the
+   `persist:tidal-web` partition in, which is what lets the engine play FULL tracks. It also reads
+   lyrics and credits (INTERNAL access tier, see below).
+2. The **Dashboard app token** (`auth.ts`, OAuth PKCE) is used for the v2 API (catalog, collection,
+   playlists). By default it is Waves' own app, a public client with no secret; its window opens on
+   the same partition, so TIDAL only asks the already signed-in user to allow Waves.
+
+The app shows the main window only with both sessions. Both refreshes are single-flight (TIDAL
+rotates refresh tokens and invalidates the old one); a refresh answered 400/401 signs out and sends
+`session:ended`, which brings back the sign-in screen.
+
+**Why not the web session for everything (decided 2026-11-28, Phase P):** the spec suggests its
+token would work on every endpoint, but TIDAL calls API access outside the Developer Platform
+unauthorized, Waves would present itself as tidal.com, and one client id rotation would break
+playback and library together. The project app is what TIDAL's Developer Terms (3.0, §I.2) allow.
 
 ### Play counts and smart shuffle
 A play is counted once the listened time of a track passes the threshold (30 s by default,
-adjustable in Settings; `src/lib/playCounter.ts`). Smart shuffle (`electron/main/smartShuffle.ts`,
-on by default; Settings can switch to plain random) orders the queue by
-`play_count + baseline_count` ascending, shuffled inside each level. `baseline_count` keeps new
-tracks from monopolising the queue: when a list is first seen, its unknown tracks get the median
+adjustable in Settings; `src/lib/playCounter.ts`). Each counted play is a **play event** with its
+own random id (`play_events`); a track's count is its events plus the legacy counts of 0.6 and
+earlier (see "Play count sync") and is kept in `track_plays` for reading. Smart shuffle
+(`electron/main/smartShuffle.ts`, on by default; Settings can switch to plain random) orders the
+queue by `play_count + baseline_count` ascending, shuffled inside each level. `baseline_count` keeps
+new tracks from monopolising the queue: when a list is first seen, its unknown tracks get the median
 of the known ones (only if the known ones are at least as many as the new ones, otherwise 0); a
-track first seen by a play gets the library median.
+track first seen by a play (or by the sync) gets the library median.
 
 ### Queue, shuffle and repeat
 Waves owns the queue (`queueStore`, `src/lib/queueOrder.ts`): play order plus original order, so
@@ -662,11 +716,31 @@ bar and the queue panel. Queue rows reorder by drag and drop (native HTML5 drag 
 right-click menu (Play, Place next in queue, Remove). In track lists only the ▶ button of a row
 (or Play in its menu) starts playback; clicking the row does nothing.
 
-### Turso sync (play counts only)
-`tursoSync.ts` + pure rules in `playSync.ts`: full sync at start in the background and a push of
-every counted play; per track the higher count and the later date win; failed pushes stay pending
-and go out with the next sync. Without a database set (Settings, or `TURSO_*` in `.env`) it is off
-and everything stays local.
+### Play count sync (Phase P, 0.7.0)
+Rules in `playSync.ts` (pure); one backend at a time, chosen in `playCountSync.ts`: Turso when a
+database is set (advanced; `TURSO_*` in `.env` always wins), else the user's Google Drive when an
+account is connected, else none (everything stays local). Each backend syncs at start, every 15 min
+and after counted plays.
+- **Events, not counters.** Syncing is the union of `play_events` by id, so plays made on two
+  devices while apart add up and a device that comes back after weeks brings its plays. (The old
+  "higher count wins" rule lost them.)
+- **Legacy counts.** On the first start of 0.7.0 (`preparePlayCounts`) each device moves its counts
+  into `legacy_play_counts` with `shared` = "this device synced with Turso". Total = events + the
+  sum of unshared legacy rows + the highest shared one (shared devices' counts were already the
+  common total). Turso's old `track_plays` table is read as the shared legacy device `turso-v1`.
+- **Google Drive** (`googleAuth.ts`, `googleDrive.ts`, `googleDriveSync.ts`, `playSyncFile.ts`):
+  scope `drive.appdata` (+ `openid email` to show the account), non-sensitive, so no Google review.
+  Sign-in in the system browser (Google forbids embedded windows), loopback on a random port +
+  PKCE; only the refresh token is kept (`app-secrets`). Each device writes only its own gzipped
+  file `waves-plays-<deviceId>.json.gz` in the hidden app data folder and reads the others when
+  their md5 changes; its own file is read too, in case a copied database shares the device id. No
+  Google Drive client is needed on the computer. The OAuth client id lives in `googleAuth.ts`;
+  the desktop "secret" (which Google does not treat as confidential) is compiled in at build time
+  and a fork replaces both (see `WAVES_GOOGLE_CLIENT_*`); the Google Cloud project
+  must stay **published** (in "Testing" grants expire after 7 days), with the home page and privacy
+  policy in `docs/` (GitHub Pages).
+- **Turso** (`tursoSync.ts`): remote tables `play_events` and `legacy_play_counts` (prefix with
+  `WAVES_SYNC_TABLE`), read and sent from row-id bookmarks in `sync_state`.
 
 ### Phone remote
 `remoteControl.ts` serves one self-contained page and a WebSocket on the local network, off until
@@ -677,7 +751,11 @@ the state. The firewall may need the port opened.
 
 ### Local library copy (optional)
 Off by default (Settings → "Local library copy"). When on, `metadataCache.ts` copies the liked
-songs and every playlist at each start (and on demand) into the `cached_*` tables. Then the liked
+songs and every playlist into the `cached_*` tables. At start it only refreshes what changed
+(`cacheRefreshPlan.ts`): nothing if the last refresh is under 12 h old; otherwise the newest liked
+songs until they line up with the stored list (usually one page) and the playlists whose
+`lastModifiedAt` changed. The full walk runs weekly and from the Settings button. The refresh runs
+in the background lane of the request limiter. Then the liked
 list and playlists are served from it (`setLibraryHooks` in `catalog.ts`), "My collection" search
 covers liked songs + playlists with play counts and playlist membership, and the add-to-playlists
 dialog marks playlists that already hold the track. Changes made through the app are mirrored;
@@ -718,6 +796,26 @@ public, so the app reads releases without a token.
   `WAVES_SKIP_VMP=1`, from Linux for Windows, with uncommitted changes to tracked files, or unless
   HEAD carries the tag `v<version>` both locally and on GitHub. No CI (EVS needs the developer's
   account).
+
+### Request budget (shared developer app)
+Every copy shares Waves' TIDAL app, and TIDAL publishes no quota. Measured in 2026: a burst of about
+8 requests, then 1-3 per second, 429s with `Retry-After: 4`; no daily cap or user cap seen.
+**The limit counts per client id** (verified 2026-11-28 from one IP: two accounts on Waves' app at
+2 req/s each → 41 429s and 2.6× the time; each alone, or one on Waves' app and one on the web
+client at once → none). So all copies share roughly 2-3 requests per second: tens of people
+browsing at the same moment, not hundreds (listening costs nothing). A user can move to their own
+app in Settings; asking TIDAL for production access is the way to more. So the app spends as little
+as it can:
+- `requestRateLimiter.ts`: per-session token bucket (burst 6, 2/s) with an interactive lane ahead
+  of background work (`runAsBackground` in `tidalApiClient.ts`), a pause of the whole session on a
+  429, jitter on `Retry-After`, a 60 s pause on TIDAL's bot-protection 403, and a request count in
+  `main.log` every 10 minutes.
+- Renderer `queryClient`: no refetch on focus/reconnect, at most one retry and never on an HTTP
+  answer (`queryRetry.ts`) — the main process already retries 429s.
+- Stored answers: Home rows (12 h) and the releases feed (6 h) in `cached_responses`; tracks by id
+  in `cached_track_details` (3 days) or the library copy; liked ids from the library copy.
+- Playback, lyrics and credits use the web session and cost nothing against the shared app.
+Do not add polling or automatic refetches of TIDAL data without counting their cost.
 
 ### No separate backend server
 Single-user personal app. The Electron main process replaces the backend entirely — it has
@@ -786,14 +884,18 @@ type Result<T> = { success: true; data: T } | { success: false; error: string }
   playback comes from the first-party web session (`webSessionAuth.ts`).
 - **Playback goes through TIDAL's web player** (hidden window, see "Playback engine"). Never
   fetch audio from TIDAL's CDN directly and never fake the request origin.
-- **Personal, single-user app with public code.** The repo and its releases are public
-  (2026-11-17), but nothing is hosted for others: no shared server, credentials or account.
-  Every copy signs in with its own TIDAL account and developer app. The Widevine CDM, `.env`,
-  `app-secrets`, `GH_TOKEN` and any token never go into git or a release.
+- **One user per copy, public code.** The repo and its releases are public (2026-11-17), but
+  nothing is hosted for others: no shared server, data or account. Every copy signs in with its own
+  TIDAL account through Waves' public TIDAL client id (no secret exists), and syncs into the user's
+  own Google Drive or Turso. The Widevine CDM, `.env`, `app-secrets`, `GH_TOKEN` and any token or
+  secret never go into git or a release.
 - **Widevine on Linux is L3 (software DRM).** For audio this imposes no quality restriction —
   Max quality (HiRes FLAC 24-bit/192kHz) is available. L3 restrictions apply to video
   resolution, not audio. Confirmed by tidal-hifi's production usage on Linux.
 - **Always use TIDAL v2 API.** v1 rejects all modern tokens with 403/11004.
 - **Always use `github:castlabs/electron-releases`.** Never replace it with the standard
   `electron` package — standard Electron does not bundle Widevine.
-- **Turso free tier is sufficient** for a single-user play count database.
+- **Turso free tier is sufficient** for a single-user play count database (advanced option).
+- **Do not route developer-tier work through the web session** to get around the developer app's
+  access tier or its rate limit (covers, catalog reads): the web session is for playback, lyrics
+  and credits.

@@ -127,46 +127,76 @@ export function requireResourceIdList(
   return value.map((id) => requireResourceId(id, label));
 }
 
-// The sign-in window ends on the redirect URI with `?code=...`; anything else
-// (including the same path on another host) is not the authorization result.
-export function authorizationCodeFromRedirect(url: string, redirectUri: string): string | null {
+export type OAuthRedirectResult =
+  | { code: string; state: string | null }
+  | { error: string };
+
+// A sign-in window ends on the redirect URI, either with `?code=...` or with
+// `?error=...` (the user refused, TIDAL rejected the request). Null for any
+// other page, including the same path on another host.
+export function oauthRedirectResult(url: string, redirectUri: string): OAuthRedirectResult | null {
   try {
     const parsed = new URL(url);
     const expected = new URL(redirectUri);
     if (parsed.origin !== expected.origin || parsed.pathname !== expected.pathname) return null;
-    return parsed.searchParams.get("code") || null;
+    const code = parsed.searchParams.get("code");
+    if (code) return { code, state: parsed.searchParams.get("state") };
+    const error = parsed.searchParams.get("error");
+    if (error) {
+      const description = parsed.searchParams.get("error_description");
+      return { error: description ? `${error}: ${description}` : error };
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
+export function authorizationCodeFromRedirect(url: string, redirectUri: string): string | null {
+  const result = oauthRedirectResult(url, redirectUri);
+  return result && "code" in result ? result.code : null;
+}
+
 export interface TidalAppCredentials {
   clientId: string;
-  clientSecret: string;
+  // Null for a public client (PKCE only), like Waves' own app.
+  clientSecret: string | null;
 }
+
+// Waves' own app in the TIDAL developer dashboard, shared by every copy so a
+// user only has to sign in with TIDAL. It is a public client: sign-in uses
+// PKCE and no secret exists to ship (TIDAL Developer Terms 3.0, I.2, allow end
+// users to sign in to a developer's offering). A user can still bring their own
+// app in Settings, or TIDAL_CLIENT_ID in .env for development.
+export const DEFAULT_TIDAL_CLIENT_ID = "MVzpP0BKuIlpLtVG";
+
+export type TidalAppCredentialSource = "env" | "stored" | "project";
 
 // Pasted by hand from the TIDAL developer dashboard, so stray whitespace is
-// trimmed; anything else outside the characters TIDAL issues is rejected.
+// trimmed; anything else outside the characters TIDAL issues is rejected. The
+// secret is optional: an app used as a public client has none.
 export function parseTidalAppCredentials(clientId: unknown, clientSecret: unknown): TidalAppCredentials {
-  if (typeof clientId !== "string" || typeof clientSecret !== "string") {
+  if (typeof clientId !== "string" || (clientSecret != null && typeof clientSecret !== "string")) {
     throw invalidArgument("TIDAL credentials");
   }
-  const parsed = { clientId: clientId.trim(), clientSecret: clientSecret.trim() };
-  if (!APP_CREDENTIAL_PATTERN.test(parsed.clientId)) throw invalidArgument("client ID");
-  if (!APP_CREDENTIAL_PATTERN.test(parsed.clientSecret)) throw invalidArgument("client secret");
-  return parsed;
+  const parsedId = clientId.trim();
+  const parsedSecret = typeof clientSecret === "string" ? clientSecret.trim() : "";
+  if (!APP_CREDENTIAL_PATTERN.test(parsedId)) throw invalidArgument("client ID");
+  if (parsedSecret && !APP_CREDENTIAL_PATTERN.test(parsedSecret)) throw invalidArgument("client secret");
+  return { clientId: parsedId, clientSecret: parsedSecret || null };
 }
 
-// The .env file is a development override: when both variables are set they
-// win over what the user saved in the app.
+// The .env file is a development override and wins; then the user's own app
+// saved in Settings; otherwise Waves' own app.
 export function resolveTidalAppCredentials(
   environment: { TIDAL_CLIENT_ID?: string; TIDAL_CLIENT_SECRET?: string },
   stored: TidalAppCredentials | null,
-): { credentials: TidalAppCredentials; source: "env" | "stored" } | null {
+): { credentials: TidalAppCredentials; source: TidalAppCredentialSource } {
   const clientId = environment.TIDAL_CLIENT_ID?.trim();
-  const clientSecret = environment.TIDAL_CLIENT_SECRET?.trim();
-  if (clientId && clientSecret) return { credentials: { clientId, clientSecret }, source: "env" };
-  return stored ? { credentials: stored, source: "stored" } : null;
+  const clientSecret = environment.TIDAL_CLIENT_SECRET?.trim() || null;
+  if (clientId) return { credentials: { clientId, clientSecret }, source: "env" };
+  if (stored) return { credentials: stored, source: "stored" };
+  return { credentials: { clientId: DEFAULT_TIDAL_CLIENT_ID, clientSecret: null }, source: "project" };
 }
 
 export const DEFAULT_OAUTH_REDIRECT_URI = "http://127.0.0.1:8899/tidal-callback";

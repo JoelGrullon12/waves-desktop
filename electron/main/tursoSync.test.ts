@@ -26,6 +26,11 @@ beforeEach(() => {
   remote = createClient({ url: ":memory:" });
 });
 
+async function cloudCount(table: string, where = ""): Promise<number> {
+  const result = await remote.execute(`SELECT COUNT(*) AS total FROM ${table} ${where}`);
+  return Number(result.rows[0]["total"]);
+}
+
 describe("TursoSync", () => {
   it("stays disabled and harmless without a cloud database", async () => {
     const device = createDevice(null);
@@ -44,24 +49,33 @@ describe("TursoSync", () => {
     const laptop = createDevice(remote);
     await laptop.sync.syncEverything();
     expect(laptop.repository.playCounts(["a"]).get("a")).toBe(2);
-    expect(laptop.repository.row("a")?.lastPlayedAt).toBe("2026-11-02T10:00:00.000Z");
+    expect(laptop.repository.lastPlayedAt("a")).toBe("2026-11-02T10:00:00.000Z");
   });
 
-  it("pushes each counted play and keeps the higher count on both sides", async () => {
+  it("adds up the plays two devices made while apart", async () => {
+    const desktop = createDevice(remote);
+    const laptop = createDevice(remote);
+    for (let count = 0; count < 3; count++) desktop.repository.incrementPlayCount("a");
+    for (let count = 0; count < 2; count++) laptop.repository.incrementPlayCount("a");
+    await desktop.sync.syncEverything();
+    await laptop.sync.syncEverything();
+    await desktop.sync.syncEverything();
+    expect(desktop.repository.playCounts(["a"]).get("a")).toBe(5);
+    expect(laptop.repository.playCounts(["a"]).get("a")).toBe(5);
+  });
+
+  it("pushes each counted play and reads only what is new", async () => {
     const desktop = createDevice(remote);
     const laptop = createDevice(remote);
     await desktop.sync.syncEverything();
-
     desktop.repository.incrementPlayCount("a");
     await desktop.sync.pushTrack("a");
-    laptop.repository.incrementPlayCount("a");
-    laptop.repository.incrementPlayCount("a");
-    laptop.repository.incrementPlayCount("a");
-    await laptop.sync.pushTrack("a");
-
-    await desktop.sync.syncEverything();
-    expect(desktop.repository.playCounts(["a"]).get("a")).toBe(3);
     expect(desktop.sync.getStatus().pendingTracks).toBe(0);
+    await laptop.sync.syncEverything();
+    await laptop.sync.syncEverything();
+    expect(laptop.repository.playCounts(["a"]).get("a")).toBe(1);
+    // Sending back an event read from the cloud does not duplicate it.
+    expect(await cloudCount("play_events")).toBe(1);
   });
 
   it("keeps a failed play pending and sends it at the next sync", async () => {
@@ -81,8 +95,30 @@ describe("TursoSync", () => {
 
     const online = new TursoSync(remote, repository);
     await online.syncEverything();
-    const cloud = await remote.execute("SELECT play_count FROM track_plays WHERE track_id = 'a'");
-    expect(Number(cloud.rows[0]["play_count"])).toBe(1);
+    expect(await cloudCount("play_events", "WHERE track_id = 'a'")).toBe(1);
+    expect(online.getStatus().pendingTracks).toBe(0);
+  });
+
+  it("shares the counts from before play events: summed when unshared, once when they were Turso's total", async () => {
+    // Two devices that synced through the old table, and one that never synced.
+    await remote.execute(
+      "CREATE TABLE track_plays (track_id TEXT PRIMARY KEY, play_count INTEGER, baseline_count INTEGER, last_played_at TEXT)",
+    );
+    await remote.execute("INSERT INTO track_plays VALUES ('a', 10, 0, '2026-11-01T00:00:00.000Z')");
+    const synced = createDevice(remote);
+    synced.repository.addLegacyCounts([
+      { deviceId: synced.repository.deviceId(), trackId: "a", playCount: 10, lastPlayedAt: null, shared: true },
+    ]);
+    const lonely = createDevice(remote);
+    lonely.repository.addLegacyCounts([
+      { deviceId: lonely.repository.deviceId(), trackId: "a", playCount: 4, lastPlayedAt: null, shared: false },
+    ]);
+
+    await synced.sync.syncEverything();
+    await lonely.sync.syncEverything();
+    await synced.sync.syncEverything();
+    expect(synced.repository.playCounts(["a"]).get("a")).toBe(14);
+    expect(lonely.repository.playCounts(["a"]).get("a")).toBe(14);
   });
 
   it("does not upload tracks that were only registered", async () => {
@@ -90,7 +126,7 @@ describe("TursoSync", () => {
     desktop.repository.registerTracks(["never", "played"]);
     desktop.repository.incrementPlayCount("played");
     await desktop.sync.syncEverything();
-    const cloud = await remote.execute("SELECT track_id FROM track_plays");
+    const cloud = await remote.execute("SELECT DISTINCT track_id FROM play_events");
     expect(cloud.rows.map((row) => row["track_id"])).toEqual(["played"]);
   });
 });

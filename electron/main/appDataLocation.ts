@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, shell } from "electron";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { AppDataInfo, AppDataMoveResult } from "../../src/types/player";
@@ -116,12 +117,32 @@ interface AppDataHandlerOptions {
 // answer reaches the renderer first.
 function relaunchSoon(): void {
   setTimeout(() => {
-    // Inside an AppImage the executable lives in a mount that disappears when
-    // this process ends: start the .AppImage file again instead.
     const appImagePath = process.env["APPIMAGE"];
-    app.relaunch(appImagePath ? { execPath: appImagePath, args: process.argv.slice(1) } : undefined);
+    if (appImagePath && path.isAbsolute(appImagePath)) {
+      relaunchAppImage(appImagePath);
+    } else {
+      app.relaunch();
+    }
     app.exit(0);
   }, 300);
+}
+
+// Inside an AppImage the executable lives in a mount that disappears when this
+// process ends, so the .AppImage file itself is started again. Not through
+// app.relaunch(): Chromium starts its relauncher with PR_SET_NO_NEW_PRIVS, which
+// the new process inherits, and then the setuid fusermount can not mount the
+// AppImage ("Cannot mount AppImage, please check your FUSE setup", reproduced
+// 2026-11-30 with `setpriv --no-new-privs`). The main process does not have
+// that flag, so a shell spawned from here waits for this process to end (the
+// new one must not find the old one still running) and starts the AppImage.
+// No arguments: its launcher script adds the Chromium flags itself.
+function relaunchAppImage(appImagePath: string): void {
+  const waitThenStart = 'while kill -0 "$0" 2>/dev/null; do sleep 0.2; done; exec "$1"';
+  const child = spawn("/bin/sh", ["-c", waitThenStart, String(process.pid), appImagePath], {
+    detached: true,
+    stdio: "ignore",
+  });
+  child.unref();
 }
 
 export function registerAppDataHandlers(options: AppDataHandlerOptions): void {

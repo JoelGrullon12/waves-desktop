@@ -210,8 +210,8 @@ export class TidalCatalogService {
     }
   }
 
-  getReleasesFeed(): Promise<Result<AlbumSummary[]>> {
-    return asResult(() => window.api.getReleasesFeed());
+  getReleasesFeed(forceRefresh = false): Promise<Result<AlbumSummary[]>> {
+    return asResult(() => window.api.getReleasesFeed(forceRefresh));
   }
 
   getArtistDetail(artistId: string): Promise<Result<ArtistCard>> {

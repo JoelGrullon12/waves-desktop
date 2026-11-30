@@ -135,3 +135,60 @@ describe("PlayCountRepository", () => {
     expect(repository.smartShuffle(ids)).toHaveLength(1200);
   });
 });
+
+describe("PlayCountRepository play events", () => {
+  it("stores each play as an event of this device", () => {
+    repository.incrementPlayCount("a", new Date("2026-11-01T10:00:00Z"));
+    repository.incrementPlayCount("a", new Date("2026-11-02T10:00:00Z"));
+    const events = repository.eventsOfDevice(repository.deviceId());
+    expect(events.map((event) => event.playedAt)).toEqual(["2026-11-01T10:00:00.000Z", "2026-11-02T10:00:00.000Z"]);
+    expect(new Set(events.map((event) => event.eventId)).size).toBe(2);
+  });
+
+  it("keeps the same device id across calls", () => {
+    expect(repository.deviceId()).toBe(repository.deviceId());
+  });
+
+  it("adds events of other devices once, however often they arrive", () => {
+    repository.incrementPlayCount("a");
+    const remoteEvents = [
+      { eventId: "r1", trackId: "a", deviceId: "laptop", playedAt: "2026-11-03T10:00:00.000Z" },
+      { eventId: "r2", trackId: "b", deviceId: "laptop", playedAt: "2026-11-04T10:00:00.000Z" },
+    ];
+    expect(repository.addEvents(remoteEvents)).toBe(2);
+    expect(repository.addEvents(remoteEvents)).toBe(0);
+    expect(repository.playCounts(["a", "b"])).toEqual(new Map([["a", 2], ["b", 1]]));
+    expect(repository.lastPlayedAt("b")).toBe("2026-11-04T10:00:00.000Z");
+  });
+
+  it("moves the counts of earlier versions to legacy rows once, without changing the totals", () => {
+    playTimes("a", 3);
+    databaseConnection.exec("DELETE FROM play_events");
+    databaseConnection.exec("DELETE FROM sync_state WHERE state_key = 'legacy-imported-at'");
+    expect(repository.importLegacyCounts(false)).toBe(1);
+    expect(repository.importLegacyCounts(false)).toBe(0);
+    expect(repository.legacyCounts()).toEqual([
+      expect.objectContaining({ deviceId: repository.deviceId(), trackId: "a", playCount: 3, shared: false }),
+    ]);
+    repository.incrementPlayCount("a");
+    expect(repository.playCounts(["a"]).get("a")).toBe(4);
+  });
+
+  it("adds the legacy counts of devices that never synced and takes the highest of those that did", () => {
+    repository.addLegacyCounts([
+      { deviceId: "desk", trackId: "a", playCount: 5, lastPlayedAt: null, shared: false },
+      { deviceId: "laptop", trackId: "a", playCount: 2, lastPlayedAt: null, shared: false },
+      { deviceId: "pc1", trackId: "b", playCount: 30, lastPlayedAt: null, shared: true },
+      { deviceId: "pc2", trackId: "b", playCount: 28, lastPlayedAt: null, shared: true },
+    ]);
+    expect(repository.playCounts(["a", "b"])).toEqual(new Map([["a", 7], ["b", 30]]));
+  });
+
+  it("lists the events stored after a bookmark", () => {
+    repository.incrementPlayCount("a");
+    repository.incrementPlayCount("b");
+    const [first, second] = repository.eventsAfter(0, 10);
+    expect(repository.eventsAfter(first.rowId, 10).map((entry) => entry.event.trackId)).toEqual(["b"]);
+    expect(repository.countEventsAfter(second.rowId)).toBe(0);
+  });
+});

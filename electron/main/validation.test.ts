@@ -18,6 +18,8 @@ import {
   resolveTursoConfig,
   resolveOAuthRedirect,
   DEFAULT_OAUTH_REDIRECT_URI,
+  DEFAULT_TIDAL_CLIENT_ID,
+  oauthRedirectResult,
 } from "./validation";
 
 describe("requireResourceId", () => {
@@ -129,6 +131,11 @@ describe("parseTidalAppCredentials", () => {
     });
   });
 
+  it("accepts an app without a secret (public client)", () => {
+    expect(parseTidalAppCredentials("abcd1234", "")).toEqual({ clientId: "abcd1234", clientSecret: null });
+    expect(parseTidalAppCredentials("abcd1234", null)).toEqual({ clientId: "abcd1234", clientSecret: null });
+  });
+
   it.each([
     ["short", "abcd1234efgh"],
     ["abcd1234", "has space inside1"],
@@ -140,27 +147,54 @@ describe("parseTidalAppCredentials", () => {
 
   it("rejects non-strings", () => {
     expect(() => parseTidalAppCredentials(null, "abcd1234efgh")).toThrow();
+    expect(() => parseTidalAppCredentials("abcd1234", 42)).toThrow();
   });
 });
 
 describe("resolveTidalAppCredentials", () => {
   const stored = { clientId: "storedid1", clientSecret: "storedsecret" };
 
-  it("prefers the environment when both variables are set", () => {
+  it("prefers the environment, with or without a secret", () => {
     const resolved = resolveTidalAppCredentials(
       { TIDAL_CLIENT_ID: "envid", TIDAL_CLIENT_SECRET: "envsecret" },
       stored,
     );
-    expect(resolved?.source).toBe("env");
-    expect(resolved?.credentials.clientId).toBe("envid");
+    expect(resolved.source).toBe("env");
+    expect(resolved.credentials).toEqual({ clientId: "envid", clientSecret: "envsecret" });
+    expect(resolveTidalAppCredentials({ TIDAL_CLIENT_ID: "envid" }, stored).credentials).toEqual({
+      clientId: "envid",
+      clientSecret: null,
+    });
   });
 
-  it("falls back to stored credentials when the environment is incomplete", () => {
-    expect(resolveTidalAppCredentials({ TIDAL_CLIENT_ID: "envid" }, stored)?.source).toBe("stored");
+  it("uses the user's own app when saved", () => {
+    expect(resolveTidalAppCredentials({ TIDAL_CLIENT_SECRET: "only-secret" }, stored).source).toBe("stored");
   });
 
-  it("returns null when nothing is configured", () => {
-    expect(resolveTidalAppCredentials({}, null)).toBeNull();
+  it("falls back to Waves' own public app", () => {
+    expect(resolveTidalAppCredentials({}, null)).toEqual({
+      credentials: { clientId: DEFAULT_TIDAL_CLIENT_ID, clientSecret: null },
+      source: "project",
+    });
+  });
+});
+
+describe("oauthRedirectResult", () => {
+  const redirectUri = "http://127.0.0.1:8899/tidal-callback";
+
+  it("returns the code and the state", () => {
+    expect(oauthRedirectResult(`${redirectUri}?code=abc&state=s1`, redirectUri)).toEqual({ code: "abc", state: "s1" });
+  });
+
+  it("reports an error answer", () => {
+    expect(
+      oauthRedirectResult(`${redirectUri}?error=access_denied&error_description=User%20refused`, redirectUri),
+    ).toEqual({ error: "access_denied: User refused" });
+  });
+
+  it("ignores other pages and a redirect with neither", () => {
+    expect(oauthRedirectResult("https://login.tidal.com/authorize?code=abc", redirectUri)).toBeNull();
+    expect(oauthRedirectResult(redirectUri, redirectUri)).toBeNull();
   });
 });
 

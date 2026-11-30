@@ -38,19 +38,25 @@ import type {
   PlaylistSummary,
 } from "@/types/media";
 
+interface TidalAppCredentialsStatus {
+  configured: boolean;
+  source: "env" | "stored" | "project";
+  clientId: string;
+}
+
 declare global {
   interface Window {
     api: {
-      getCredentialsStatus: () => Promise<{
-        configured: boolean;
-        source: "env" | "stored" | null;
-      }>;
+      // Which TIDAL developer app signs in: Waves' own ("project"), the
+      // user's own saved in Settings ("stored") or .env ("env").
+      getCredentialsStatus: () => Promise<TidalAppCredentialsStatus>;
+      // The secret is optional: an app used as a public client has none.
       saveCredentials: (
         clientId: string,
-        clientSecret: string,
+        clientSecret: string | null,
       ) => Promise<{ success: boolean; error?: string }>;
-      // Removes the credentials saved in the app (.env ones stay in use).
-      clearCredentials: () => Promise<{ configured: boolean; source: "env" | "stored" | null }>;
+      // Back to Waves' own app (.env ones stay in use).
+      clearCredentials: () => Promise<TidalAppCredentialsStatus>;
       // Folder with settings.ini, the database and the secrets. Changing it
       // opens a folder picker and restarts the app.
       getAppDataInfo: () => Promise<AppDataInfo>;
@@ -60,6 +66,8 @@ declare global {
       login: () => Promise<{ isAuthenticated: boolean; userId: string | null }>;
       logout: () => Promise<{ isAuthenticated: boolean }>;
       isAuthenticated: () => Promise<boolean>;
+      // TIDAL stopped accepting one of the sessions; the app is signed out.
+      onSessionEnded: (listener: () => void) => () => void;
       searchTracks: (query: string) => Promise<Track[]>;
       getAlbumTracksPage: (albumId: string, cursor: string | null) => Promise<TrackPage>;
       getPlaylistTracksPage: (
@@ -80,7 +88,8 @@ declare global {
       getAlbumDetail: (albumId: string) => Promise<AlbumDetail>;
       getPlaylistDetail: (playlistId: string) => Promise<PlaylistDetail>;
       getMixDetail: (mixType: string, mixId: string) => Promise<MixSummary>;
-      getReleasesFeed: () => Promise<AlbumSummary[]>;
+      // forceRefresh skips the copy kept on disk (the Refresh button).
+      getReleasesFeed: (forceRefresh?: boolean) => Promise<AlbumSummary[]>;
       getArtistDetail: (artistId: string) => Promise<ArtistCard>;
       getArtistTracksPage: (artistId: string, cursor: string | null) => Promise<TrackPage>;
       getArtistAlbumsPage: (artistId: string, cursor: string | null) => Promise<AlbumPage>;
@@ -122,6 +131,11 @@ declare global {
       // Checks the database answers before saving.
       saveSyncConfig: (databaseUrl: string, authToken: string) => Promise<SyncConfigResult>;
       clearSyncConfig: () => Promise<SyncConfigResult>;
+      // Opens Google's sign-in in the browser; the account's Drive becomes the
+      // sync (and replaces a Turso database).
+      connectGoogleSync: () => Promise<SyncConfigResult>;
+      // deleteCloudCopy also removes Waves' files from the account's Drive.
+      disconnectGoogleSync: (deleteCloudCopy: boolean) => Promise<SyncConfigResult>;
       // Phone remote served on the local network.
       getRemoteControlInfo: () => Promise<RemoteControlInfo>;
       setRemoteControlEnabled: (enabled: boolean) => Promise<RemoteControlInfo>;

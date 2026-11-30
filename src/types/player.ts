@@ -49,21 +49,31 @@ export interface PlayedTrack {
   lastPlayedAt: string | null;
 }
 
+// Where the play counts are synced: the user's Google Drive (the default
+// choice in Settings), a Turso database (advanced) or nowhere.
+export type SyncProvider = "none" | "google-drive" | "turso";
+
 // State of the cloud copy of the play counts.
 export interface SyncStatus {
-  // False until a Turso database is set in Settings (or TURSO_* in .env).
+  // False until a sync is set up in Settings (or TURSO_* in .env).
   isConfigured: boolean;
   state: "disabled" | "idle" | "syncing" | "error";
   lastSyncedAt: string | null;
   lastError: string | null;
   // Plays counted locally that have not reached the cloud yet.
   pendingTracks: number;
+  provider?: SyncProvider;
 }
 
-// Where the Turso settings come from. The token never leaves the main process.
+// The sync settings as Settings shows them. Tokens never leave the main process.
 export interface SyncConfigInfo {
+  provider: SyncProvider;
+  // Where the Turso settings come from.
   source: "env" | "stored" | null;
   databaseUrl: string | null;
+  // False when this build has no Google client (see googleAuth.ts).
+  isGoogleAvailable: boolean;
+  googleAccountEmail: string | null;
 }
 
 export type SyncConfigResult = { success: true; status: SyncStatus } | { success: false; error: string };

@@ -37,7 +37,11 @@ const COLLECTION_SOURCE: PlaybackSource = {
   sourceTitle: "Search in your collection",
   sourcePath: "/search",
 };
-const DEBOUNCE_MS = 350;
+// A pause long enough that typing a word sends one search, not one per letter:
+// a TIDAL search costs four requests (tracks, albums, artists, playlists).
+const DEBOUNCE_MS = 500;
+// Going back to a search already made shows it again without asking TIDAL.
+const TIDAL_SEARCH_QUERY_OPTIONS = { staleTime: 10 * 60 * 1000, gcTime: 30 * 60 * 1000 } as const;
 // Rows shown before the user asks for more; a broad term can match hundreds.
 const COLLECTION_RESULTS_STEP = 100;
 
@@ -78,6 +82,7 @@ function TidalResults({ query }: { query: string }) {
       if (!result.success) throw new Error(result.error);
       return result.data;
     },
+    ...TIDAL_SEARCH_QUERY_OPTIONS,
   });
   const collectionsQuery = useQuery({
     queryKey: ["search-collections", query],
@@ -86,6 +91,7 @@ function TidalResults({ query }: { query: string }) {
       if (!result.success) throw new Error(result.error);
       return result.data;
     },
+    ...TIDAL_SEARCH_QUERY_OPTIONS,
   });
 
   const albums = useMemo(

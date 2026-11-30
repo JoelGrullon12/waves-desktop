@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, RefreshCw } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { MediaGrid } from "@/components/media/MediaGrid";
 import { Button } from "@/components/ui/button";
 import { useMediaActions } from "@/hooks/useMediaActions";
@@ -22,10 +22,15 @@ function monthLabel(releaseDate: string | undefined): string {
 export function ReleasesView() {
   const { openMedia, startPlayback, playError } = useMediaActions();
 
+  // The main process keeps the feed on disk for hours; only the Refresh button
+  // asks TIDAL again.
+  const forceNextFetch = useRef(false);
   const releasesQuery = useQuery({
     queryKey: ["releases-feed"],
     queryFn: async (): Promise<AlbumSummary[]> => {
-      const result = await tidalCatalogService.getReleasesFeed();
+      const forceRefresh = forceNextFetch.current;
+      forceNextFetch.current = false;
+      const result = await tidalCatalogService.getReleasesFeed(forceRefresh);
       if (!result.success) throw new Error(result.error);
       return result.data;
     },
@@ -54,7 +59,10 @@ export function ReleasesView() {
         </div>
         <Button
           variant="outline"
-          onClick={() => void releasesQuery.refetch()}
+          onClick={() => {
+            forceNextFetch.current = true;
+            void releasesQuery.refetch();
+          }}
           disabled={releasesQuery.isFetching}
         >
           <RefreshCw

@@ -24,7 +24,6 @@ import {
 import { isThemeChoice, THEME_CHOICES, type ThemeChoice } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { usePreferencesStore } from "@/store/preferencesStore";
-import { useSessionStore } from "@/store/sessionStore";
 
 const THEME_LABELS: Record<ThemeChoice, string> = {
   system: "Same as system",
@@ -110,11 +109,6 @@ function NumberSetting({
 }
 
 export function SettingsView() {
-  const isWebSessionConnected = useSessionStore((state) => state.isWebSessionConnected);
-  const webLoginPending = useSessionStore((state) => state.webLoginPending);
-  const webLoginError = useSessionStore((state) => state.webLoginError);
-  const webLogin = useSessionStore((state) => state.webLogin);
-  const webLogout = useSessionStore((state) => state.webLogout);
   const values = usePreferencesStore((state) => state.values);
   const setPreference = usePreferencesStore((state) => state.setPreference);
   const handleLogout = useLogout();
@@ -213,33 +207,16 @@ export function SettingsView() {
 
         <LibraryCacheSection />
 
-        <SettingsSection
-          title="Playback session"
-          description={
-            isWebSessionConnected
-              ? "Connected: tracks play in full through TIDAL's own web player."
-              : "Connect your TIDAL account to play music. A TIDAL sign-in window opens and closes by itself once you are signed in."
-          }
-        >
-          {webLoginError && <p className="mb-2 text-sm text-destructive">{webLoginError}</p>}
-          {isWebSessionConnected ? (
-            <Button variant="outline" onClick={() => void webLogout()}>
-              Disconnect playback
-            </Button>
-          ) : (
-            <Button disabled={webLoginPending} onClick={() => void webLogin()}>
-              {webLoginPending ? "Waiting for sign-in..." : "Connect playback"}
-            </Button>
-          )}
-        </SettingsSection>
-
         <TidalAppSection />
 
         <AppDataSection />
 
         <UpdatesSection />
 
-        <SettingsSection title="Account" description="Sign out of your TIDAL account on this device.">
+        <SettingsSection
+          title="Account"
+          description="Sign out of your TIDAL account on this device (playback and library)."
+        >
           <Button variant="outline" onClick={() => void handleLogout()}>
             <LogOut className="size-4" aria-hidden />
             Log out

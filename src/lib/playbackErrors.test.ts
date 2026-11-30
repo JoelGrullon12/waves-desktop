@@ -35,7 +35,7 @@ describe("isSkippableError", () => {
 
 describe("PlaybackFailure", () => {
   it("carries a message meant for the user", () => {
-    expect(new PlaybackFailure("not-logged-in").message).toContain("Settings");
+    expect(new PlaybackFailure("not-logged-in").message).toContain("sign in with TIDAL");
   });
 });
 

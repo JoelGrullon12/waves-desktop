@@ -7,7 +7,7 @@
 > **La Fase 3 se completa ANTES que las features especiales (4-8):** el objetivo es
 > un reproductor de suscripción completo antes de añadir nada más.
 
-Última actualización: 2026-11-28 · Leyenda: ✅ completada · 🔄 en proceso · ⏳ planeada
+Última actualización: 2026-11-30 · Leyenda: ✅ completada · 🔄 en proceso · ⏳ planeada
 
 ## Completadas
 
@@ -224,11 +224,47 @@ con `HashRouter`) y la falta de sonido, la licencia Widevine negada sin firma VM
 GitHub basta para que Windows (nsis) y Linux (AppImage) se actualicen sin reinstalar a mano,
 reproduzcan FULL y conserven configuración, BD y sesión.
 
-## Phase 11 — Detalles extra y mejora del control remoto 🔄 (sesión en `specs/actual.md`)
+## Phase P — Plug and play: solo login de TIDAL + sincronización con Google Drive ✅ (2026-11-30; sale como 0.7.0; sesión en `specs/history/2026-11-30-plug-and-play-0.7.0.md`)
+
+> Origen (2026-11-28, usuario): antes de los detalles de la Phase 11, que el usuario solo tenga que
+> iniciar sesión con TIDAL y que el resto se configure solo, sin tokens ni plataformas externas. Lo
+> local se queda como está. Investigación y cálculo de la cuota en `specs/actual.md`.
+
+**Cómo queda (decidido, ver Decisiones)**
+- Login: una sola app del proyecto en el TIDAL Dashboard con el client id en el código (cliente
+  público PKCE, sin secreto). Pantalla única "Iniciar sesión con TIDAL" que conecta a la vez la
+  sesión de reproducción. "Usar mi propio client id" queda en Ajustes avanzados.
+- Sincronización: carpeta oculta de la app en el Google Drive del usuario (`drive.appdata`) con
+  "Continuar con Google". Sin la app de escritorio de Drive; un archivo por equipo. Turso queda como
+  opción avanzada.
+- Conteos por eventos: cada reproducción contada es un evento con id propio y sincronizar es unir
+  eventos. La regla actual "gana el conteo mayor" pierde reproducciones hechas en dos equipos entre
+  sincronizaciones.
+
+**Que hay que hacer**
+- [x] Fase 1: pruebas en vivo (2026-11-28: sin secreto OK con otra cuenta; límite por client id; mixes vacíos). PKCE sin secreto con una segunda cuenta; límite de la cuota por
+  client id o por usuario; mixes de Inicio (¿404?).
+- [x] Fase 2: dieta de peticiones. QueryClient sin refetch por foco y con menos reintentos;
+  limitador por usuario; refresco *single-flight*; copia local incremental; contador de peticiones.
+- [x] Fase 3: login unificado con la app del proyecto (si pasa la Fase 1) y docs (`AGENTS.md`).
+- [x] Fase 4: conteos por eventos (migración con los conteos previos como "legacy", `playSync.ts`, Turso).
+- [x] Fase 5: sincronización con Google Drive `appDataFolder` y páginas de inicio/privacidad en
+  GitHub Pages.
+
+**Criterio de aceptación.** Con un perfil limpio y la build empaquetada, un único login con una
+cuenta TIDAL cualquiera basta para reproducir FULL y usar la biblioteca. Dos equipos con la misma
+cuenta de Google suman sus conteos sin perder reproducciones. Quien ya usa credenciales propias o
+Turso no tiene que hacer nada.
+Validado con `npm run dev` y perfiles aparte (otra cuenta TIDAL, dos perfiles con la misma cuenta de
+Google, migración sobre una copia de la BD real). Quedan para la sesión siguiente: la misma prueba
+con la build empaquetada y la prueba real del updater con la 0.7.0.
+
+## Phase 11 — Detalles extra y mejora del control remoto 🔄 (siguiente sesión, tras publicar la 0.7.0)
 
 > Origen: `details.md` (notas personales, fuera de git; 2026-11-17). Se hace **después de la
-> Phase 10**. Las propuestas del final dependen de lo que exponga la API de TIDAL: primero se
-> investigan y se decide con el usuario.
+> Phase P** (antes: después de la Phase 10). Las propuestas del final dependen de lo que exponga la
+> API de TIDAL: primero se investigan y se decide con el usuario. Lo que aquí dice "BD online
+> (Turso)" pasará al backend de sincronización activo (Google Drive) tras la Phase P.
 
 **Detalles visuales**
 - El panel de la cola empuja y estrecha el contenido en vez de taparlo (el like de las filas sigue visible).
@@ -330,7 +366,47 @@ inicia sesión y reproduce FULL sin pasos manuales ocultos; el paquete arranca s
 **Phase 10 — Publicación y actualizaciones (2026-11-17):** las 5 preguntas se resolvieron el
 2026-11-17 (ver Decisiones). Licencia del repo público: ninguna por ahora (usuario, 2026-11-17).
 
+**Phase P — Plug and play (2026-11-28):** cinco preguntas, respondidas el mismo día (ver
+`specs/actual.md`):
+1. Registro de la app del proyecto en el Dashboard.
+2. Segunda cuenta TIDAL para las pruebas.
+3. Proyecto de Google Cloud y GitHub Pages.
+4. Conteos existentes como dispositivo `legacy`.
+5. Versión `0.7.0` como prueba del updater.
+
+Si la Fase 1 muestra que TIDAL exige el secreto o rechaza otras cuentas, se vuelve a decidir entre
+el token web para todo (opción A) y seguir como hoy. (No hizo falta: la Fase 1 pasó.)
+
+**Límite por client id (abierta, 2026-11-28):** todas las copias comparten unas 2-3 peticiones/s de
+la app `Waves` (unas decenas de personas navegando a la vez). ¿Seguir así, pedir a TIDAL el modo de
+producción, o algo más? *Recomendado:* seguir y pedir producción en paralelo; quien necesite más
+usa su propia app en Ajustes.
+
 ## Decisiones tomadas
+
+- **Login con una app del proyecto (2026-11-28, usuario; Phase P):** se registra una sola app en el
+  TIDAL Dashboard y su client id va en el código como cliente público PKCE sin secreto (Developer
+  Terms 3.0 §I.2). El usuario solo inicia sesión con TIDAL; "usar mi propio client id" queda como
+  opción avanzada.
+  - Sustituye a "Credenciales (2026-10-18)" y a la parte "cada usuario pone sus credenciales del
+    dashboard" de "Uso personal con repo público".
+  - Descartado el token de la sesión web para toda la API: TIDAL lo considera uso no autorizado y
+    une reproducción y biblioteca a un client id que rota.
+  - Sigue en pie no usar la sesión web para saltarse el nivel de acceso.
+- **Sincronización con Google Drive (2026-11-28, usuario; Phase P):** carpeta oculta de la app
+  (`drive.appdata`, scope no sensible) con "Continuar con Google", llamando a la API de Drive
+  directamente (sin cliente de escritorio). Un archivo por equipo, y Turso como opción avanzada.
+  Sin servidor propio: se mantiene "nothing is hosted for others".
+- **Conteos por eventos (2026-11-28, usuario; Phase P):** la regla "gana el conteo mayor" se
+  sustituye por un registro de eventos `(event_id, track_id, device_id, played_at)` que se une entre
+  equipos. Los conteos previos se suman como "legacy" de cada equipo; los de equipos que ya
+  sincronizaban con Turso toman el máximo, porque ya eran el total compartido.
+- **Versión 0.7.0 (2026-11-28, usuario):** la Phase P sale como 0.7.0 y hace de prueba real del
+  updater.
+- **Cliente de Google compilado (2026-11-30, usuario):** el client id de Google se queda en el código
+  (público por diseño) y, como el secreto, se puede cambiar al compilar (`WAVES_GOOGLE_CLIENT_ID` /
+  `WAVES_GOOGLE_CLIENT_SECRET`), para que un fork use su propio cliente. El README explica qué
+  cambia un fork.
 
 - **Motor de reproducción (2026-11-15):** el reproductor web de TIDAL en ventana oculta sustituye al SDK; control por acciones Redux de la página (iniciar, encolar la siguiente, pausa/seek/volumen) y estado leído por sondeo. La regla "el SDK es la única vía" de `AGENTS.md` queda reemplazada.
 

@@ -1,63 +1,78 @@
 import { describe, expect, it } from "vitest";
-import { isWorthSyncing, mergePlayRows, planSync, type PlayRow } from "./playSync";
+import {
+  mergeLegacyCount,
+  newEventId,
+  trackTotal,
+  validLegacyCount,
+  validPlayEvent,
+  type LegacyCount,
+} from "./playSync";
 
-function row(trackId: string, playCount: number, lastPlayedAt: string | null = null, baselineCount = 0): PlayRow {
-  return { trackId, playCount, baselineCount, lastPlayedAt };
+function legacy(deviceId: string, playCount: number, shared: boolean, lastPlayedAt: string | null = null): LegacyCount {
+  return { deviceId, trackId: "t", playCount, lastPlayedAt, shared };
 }
 
-describe("mergePlayRows", () => {
-  it("keeps the higher count and the later date", () => {
-    expect(mergePlayRows(row("a", 3, "2026-11-01"), row("a", 5, "2026-10-01"))).toEqual(
-      row("a", 5, "2026-11-01"),
+describe("trackTotal", () => {
+  it("adds events to the legacy counts of devices that never synced", () => {
+    expect(trackTotal(3, "2026-11-20", [legacy("a", 5, false), legacy("b", 2, false)])).toEqual({
+      playCount: 10,
+      lastPlayedAt: "2026-11-20",
+    });
+  });
+
+  it("counts the devices that shared one total through Turso once, by their highest count", () => {
+    const total = trackTotal(1, null, [legacy("a", 40, true), legacy("b", 38, true), legacy("old", 39, true)]);
+    expect(total.playCount).toBe(41);
+  });
+
+  it("mixes both kinds and keeps the latest date", () => {
+    const total = trackTotal(
+      0,
+      null,
+      [legacy("a", 10, true, "2026-10-01"), legacy("b", 8, true, "2026-11-01"), legacy("c", 4, false, "2026-09-01")],
     );
+    expect(total).toEqual({ playCount: 14, lastPlayedAt: "2026-11-01" });
   });
 
-  it("takes whichever side exists", () => {
-    expect(mergePlayRows(undefined, row("a", 2, "2026-11-01", 4))).toEqual(row("a", 2, "2026-11-01", 4));
-    expect(mergePlayRows(row("a", 1), undefined)).toEqual(row("a", 1));
-  });
-
-  it("never replaces the local baseline", () => {
-    expect(mergePlayRows(row("a", 1, null, 7), row("a", 1, null, 99)).baselineCount).toBe(7);
+  it("is zero for a track nobody played", () => {
+    expect(trackTotal(0, null, [])).toEqual({ playCount: 0, lastPlayedAt: null });
   });
 });
 
-describe("planSync", () => {
-  it("pulls tracks only the cloud has and pushes tracks only this device has", () => {
-    const plan = planSync([row("local", 2, "2026-11-01")], [row("cloud", 4, "2026-11-02")]);
-    expect(plan.toLocal).toEqual([row("cloud", 4, "2026-11-02")]);
-    expect(plan.toRemote).toEqual([row("local", 2, "2026-11-01")]);
-  });
-
-  it("moves each track toward the side that is ahead", () => {
-    const plan = planSync(
-      [row("a", 10, "2026-11-05"), row("b", 1, "2026-11-01")],
-      [row("a", 7, "2026-11-01"), row("b", 6, "2026-11-09")],
+describe("mergeLegacyCount", () => {
+  it("keeps the higher count and the later date of two copies", () => {
+    expect(mergeLegacyCount(legacy("a", 3, false, "2026-11-01"), legacy("a", 5, false, "2026-10-01"))).toEqual(
+      legacy("a", 5, false, "2026-11-01"),
     );
-    expect(plan.toLocal).toEqual([row("b", 6, "2026-11-09")]);
-    expect(plan.toRemote).toEqual([row("a", 10, "2026-11-05")]);
-  });
-
-  it("does nothing when both sides agree", () => {
-    const rows = [row("a", 3, "2026-11-01"), row("b", 0, null, 5)];
-    expect(planSync(rows, rows)).toEqual({ toLocal: [], toRemote: [] });
-  });
-
-  it("does not send tracks that were never played and have no baseline", () => {
-    const plan = planSync([row("unplayed", 0), row("leveled", 0, null, 12)], []);
-    expect(plan.toRemote).toEqual([row("leveled", 0, null, 12)]);
-  });
-
-  it("leaves a differing cloud baseline alone when the counts agree", () => {
-    const plan = planSync([row("a", 3, "2026-11-01", 2)], [row("a", 3, "2026-11-01", 9)]);
-    expect(plan).toEqual({ toLocal: [], toRemote: [] });
+    expect(mergeLegacyCount(undefined, legacy("a", 2, true))).toEqual(legacy("a", 2, true));
   });
 });
 
-describe("isWorthSyncing", () => {
-  it("is false only for a row that says nothing", () => {
-    expect(isWorthSyncing(row("a", 0))).toBe(false);
-    expect(isWorthSyncing(row("a", 1))).toBe(true);
-    expect(isWorthSyncing(row("a", 0, null, 3))).toBe(true);
+describe("newEventId", () => {
+  it("is a short url-safe id that differs every time", () => {
+    const ids = new Set(Array.from({ length: 1000 }, () => newEventId()));
+    expect(ids.size).toBe(1000);
+    for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9_-]{12}$/);
+  });
+});
+
+describe("validation of synced rows", () => {
+  it("accepts a well-formed event and drops a damaged one", () => {
+    const event = { eventId: "abc", trackId: "123", deviceId: "dev", playedAt: "2026-11-28T10:00:00.000Z" };
+    expect(validPlayEvent(event)).toEqual(event);
+    expect(validPlayEvent({ ...event, playedAt: "yesterday" })).toBeNull();
+    expect(validPlayEvent({ ...event, trackId: "../x" })).toBeNull();
+  });
+
+  it("accepts a legacy row and drops a negative or fractional count", () => {
+    expect(validLegacyCount({ deviceId: "d", trackId: "1", playCount: 4, lastPlayedAt: null, shared: true })).toEqual({
+      deviceId: "d",
+      trackId: "1",
+      playCount: 4,
+      lastPlayedAt: null,
+      shared: true,
+    });
+    expect(validLegacyCount({ deviceId: "d", trackId: "1", playCount: -1 })).toBeNull();
+    expect(validLegacyCount({ deviceId: "d", trackId: "1", playCount: 1.5 })).toBeNull();
   });
 });

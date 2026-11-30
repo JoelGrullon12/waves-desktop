@@ -29,13 +29,13 @@ See [ROADMAP.md](./ROADMAP.md) for the history of the phases.
 ## How full playback works
 
 TIDAL's audio CDN only serves full tracks to pages on `tidal.com`. Waves therefore loads TIDAL's
-web player as it is in a hidden window, signed in with your own account (*Settings → Playback
-session → Connect playback*), and tells it what to play. Nothing is downloaded and no request is disguised;
+web player as it is in a hidden window, signed in with your own account, and tells it what to play. Nothing is downloaded and no request is disguised;
 this is the same approach community players such as tidal-hifi use. Details in `AGENTS.md`
 ("Playback engine").
 
-Two sign-ins exist: the **Dashboard app** (your own client id, used for the catalog API) and the
-**web session** (used by the playback engine).
+Two TIDAL sign-ins exist but you sign in once: the **web session** (used by the playback engine,
+lyrics and credits) and **Waves' developer app** (a public client id shared by every copy, used for
+the catalog API; you can use your own app instead in *Settings*).
 
 ## Stack
 
@@ -44,7 +44,7 @@ Two sign-ins exist: the **Dashboard app** (your own client id, used for the cata
 - **React 19 + TypeScript + Tailwind CSS 4** (base-ui/shadcn) and Vite (electron-vite).
 - **TIDAL's web player** in a hidden window for playback.
 - **zustand** (state), **@tanstack/react-query** (data), **node:sqlite** (local DB),
-  **libSQL/Turso** (optional cloud sync), **ws** (phone remote), **safeStorage** for token encryption.
+  **Google Drive** (optional play count sync, plain `fetch`), **libSQL/Turso** (advanced alternative), **ws** (phone remote), **safeStorage** for token encryption.
 
 ## Requirements
 
@@ -59,14 +59,14 @@ Two sign-ins exist: the **Dashboard app** (your own client id, used for the cata
   nothing sounds (see [Windows only: VMP signing](#windows-only-vmp-signing-with-castlabs-evs)).
   Linux needs nothing of this.
 - A paid (subscribed) TIDAL account for full-length playback.
-- For the Dashboard login: a client id and secret from an app created in the
-  [TIDAL Dashboard](https://developer.tidal.com/dashboard) (asked on first launch; `.env` in development).
+- Nothing else: no TIDAL developer account, no database. Syncing play counts between computers
+  only needs a Google account (optional).
 
 ## Getting started
 
 ```bash
 npm install        # postinstall downloads the Castlabs Electron binary for your OS automatically
-cp .env.example .env   # optional (Windows: copy .env.example .env); without it the app asks in Settings
+cp .env.example .env   # optional (Windows: copy .env.example .env); only for development overrides
 npm run vmp:sign   # Windows only, once per Electron install (see the VMP section below)
 npm run dev        # opens the app window
 ```
@@ -83,36 +83,67 @@ and moves it). Values set in `.env` win over the saved ones. Never commit `.env`
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `TIDAL_CLIENT_ID` | No (dev override) | TIDAL Dashboard app; a packaged build asks for it on first launch |
-| `TIDAL_CLIENT_SECRET` | No (dev override) | TIDAL Dashboard app secret |
+| `TIDAL_CLIENT_ID` | No (dev override) | Another TIDAL Dashboard app than Waves' own |
+| `TIDAL_CLIENT_SECRET` | No | Its secret, if it has one (public clients do not) |
 | `TIDAL_REDIRECT_URI` | No | Dashboard login callback (default `http://127.0.0.1:8899/tidal-callback`; loopback http with port and path) |
-| `TURSO_DATABASE_URL` | No (dev override) | Turso cloud DB for cross-device play-count sync |
+| `TURSO_DATABASE_URL` | No (dev override) | Turso cloud DB for the play count sync (replaces Google Drive) |
 | `TURSO_AUTH_TOKEN` | No | Turso auth token |
 | `REMOTE_CONTROL_WEBSOCKET_PORT` | No | Mobile remote-control WebSocket port (default `47836`) |
 | `LOCAL_SQLITE_PATH` | No | Override SQLite path (defaults to the data folder) |
+| `WAVES_GOOGLE_CLIENT_ID` | No (build) | Google OAuth client compiled into the build; empty = Waves' own (see [Your own build or fork](#your-own-build-or-fork)) |
+| `WAVES_GOOGLE_CLIENT_SECRET` | For Google sync (build) | Its secret; without it the build has no Google Drive sync. Required by `npm run release:*` |
 
-> Register the redirect URI `http://127.0.0.1:8899/tidal-callback` in the Dashboard (or the one set
-> in `TIDAL_REDIRECT_URI`; a packaged build always uses the default).
-> TIDAL scopes to enable in the Dashboard: `user.read`, `collection.read`, `collection.write`,
-> `playlists.read`, `playlists.write`, `playback`, `search.read`. If the scopes change, log out
-> and in once to re-mint the tokens.
+> Only when you use your own TIDAL app: register the redirect URI
+> `http://127.0.0.1:8899/tidal-callback` in the Dashboard (or the one set in `TIDAL_REDIRECT_URI`)
+> and enable the scopes `user.read`, `collection.read`, `collection.write`, `playlists.read`,
+> `playlists.write`, `playback`, `search.read`, `recommendations.read`. If the scopes change, log
+> out and in once to re-mint the tokens.
 
 ### Initial flow (first run)
 
-1. **TIDAL app credentials**: without `.env` the app asks for the Dashboard client id and secret
-   once and keeps them encrypted in its data folder (editable in *Settings → TIDAL app*).
-2. **Login (Dashboard)**: press "Login" → your browser opens → you come back authenticated.
-3. **Full playback**: *Settings → Playback session → Connect playback* → sign in to TIDAL in the
-   window that opens; it closes by itself once signed in. Lyrics and credits use this session too.
-4. **Widevine**: the DRM module is downloaded on the first launch and is ready from the second
+1. **Sign in with TIDAL**: a TIDAL window opens; sign in, then allow Waves in the second window
+   (usually one click). Both close by themselves. That is all the setup there is.
+2. **Widevine**: the DRM module is downloaded on the first launch and is ready from the second
    one (see `AGENTS.md`, "How Widevine is delivered"). On Windows the build must also be
    VMP-signed (see below).
-5. Optional, all in *Settings*: phone remote, local library copy, play threshold, shuffle mode,
-   Favorites size, *Play count sync* (Turso), TIDAL credentials, *App data* (data folder) and
-   *Account* (log out).
+3. Optional, all in *Settings*: *Play count sync* ("Continue with Google" opens your browser; the
+   counts go to a hidden folder of your own Drive that only Waves can see; Turso is the advanced
+   alternative), phone remote, local library copy, play threshold, shuffle mode, Favorites size,
+   your own TIDAL developer app, *App data* (data folder) and *Account* (log out).
 
 If something misbehaves, read `logs/main.log` in the data folder (*Settings → App data → Open
 folder*): it records failed loads, crashed processes and the state of every playback.
+
+## Your own build or fork
+
+Waves ships two public client ids in the code; everything else that is yours stays in `.env`.
+
+| What | Where | Without changing it |
+|---|---|---|
+| TIDAL developer app | `DEFAULT_TIDAL_CLIENT_ID` in `electron/main/validation.ts` | Works: Waves' app is a public client with no secret, but every copy shares its request budget |
+| Google OAuth client (play count sync) | `WAVES_GOOGLE_CLIENT_ID` / `WAVES_GOOGLE_CLIENT_SECRET` in `.env`, compiled in at build time | The build works, but *Continue with Google* is off: the secret of Waves' client is not in the repo |
+| Update server | `publish` in `electron-builder.yml` (owner / repo) | Your releases would look for updates in this repo |
+| Home page and privacy policy | `docs/` (GitHub Pages) | Google's consent screen needs your own copy |
+
+**TIDAL** (optional): register an app at <https://developer.tidal.com/dashboard>, add the redirect
+URI `http://127.0.0.1:8899/tidal-callback` and the scopes listed above, leave it without a secret
+(public client) and put its client id in `DEFAULT_TIDAL_CLIENT_ID`. For development alone,
+`TIDAL_CLIENT_ID` in `.env` is enough.
+
+**Google** (for the Google Drive sync), in <https://console.cloud.google.com>:
+1. Create a project and enable the **Google Drive API** (*APIs & Services → Library*).
+2. *Google Auth Platform → Branding*: app name, support e-mail, and the URLs of your home page and
+   privacy policy (publish your edited copy of `docs/` with GitHub Pages: *Settings → Pages →
+   Deploy from a branch → main, /docs*). Add the Pages domain under *Authorized domains*.
+3. *Data access → Add scopes*: `.../auth/drive.appdata`, `openid`, `.../auth/userinfo.email`. None
+   is sensitive, so Google does not review the app.
+4. *Audience*: *External*, then **Publish app** (in *Testing* the sign-in expires after 7 days).
+5. *Clients → Create client → Desktop app*. Copy the client id and secret into `.env`:
+   ```env
+   WAVES_GOOGLE_CLIENT_ID=1234-abc.apps.googleusercontent.com
+   WAVES_GOOGLE_CLIENT_SECRET=GOCSPX-...
+   ```
+   Then build or package as usual; `npm run dev` reads the same values. Never commit `.env`.
 
 ## Packaging & distribution
 

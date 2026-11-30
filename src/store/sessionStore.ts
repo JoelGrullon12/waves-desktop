@@ -1,43 +1,46 @@
 import { create } from "zustand";
 import type { AuthState } from "@/types/auth";
 
+// Waves needs two TIDAL sign-ins, but the user signs in once:
+// - the web session lets TIDAL's own web player play full tracks;
+// - the Dashboard app (Waves' own, or the user's) reads the catalog and the library.
+// signIn() opens the web sign-in first; the second window then finds the user
+// already signed in on the same partition and only asks to allow Waves.
 interface SessionStore extends AuthState {
   isLoading: boolean;
   loggingIn: boolean;
   loginError: string | null;
-  credentialsConfigured: boolean;
   isWebSessionConnected: boolean;
-  webLoginPending: boolean;
-  webLoginError: string | null;
   init: () => Promise<void>;
-  saveCredentials: (clientId: string, clientSecret: string) => Promise<void>;
-  login: () => Promise<void>;
+  signIn: () => Promise<void>;
   logout: () => Promise<void>;
-  webLogin: () => Promise<void>;
-  webLogout: () => Promise<void>;
 }
 
-export const useSessionStore = create<SessionStore>((set) => ({
+let isListeningForSessionEnd = false;
+
+export const useSessionStore = create<SessionStore>((set, get) => ({
   is_authenticated: false,
   user_id: null,
   isLoading: true,
   loggingIn: false,
   loginError: null,
-  credentialsConfigured: false,
   isWebSessionConnected: false,
-  webLoginPending: false,
-  webLoginError: null,
 
   init: async () => {
+    if (!isListeningForSessionEnd) {
+      isListeningForSessionEnd = true;
+      window.api.onSessionEnded(() => {
+        set({ loginError: "Your TIDAL session ended. Sign in again to keep listening." });
+        void get().init();
+      });
+    }
     try {
-      const [credentialsStatus, isAuthenticated, webSessionConnected] = await Promise.all([
-        window.api.getCredentialsStatus(),
+      const [isAuthenticated, webSessionConnected] = await Promise.all([
         window.api.isAuthenticated(),
         window.api.isWebSessionConnected(),
       ]);
       set({
-        credentialsConfigured: credentialsStatus.configured,
-        is_authenticated: isAuthenticated,
+        is_authenticated: isAuthenticated && webSessionConnected,
         isWebSessionConnected: webSessionConnected,
         isLoading: false,
       });
@@ -46,60 +49,28 @@ export const useSessionStore = create<SessionStore>((set) => ({
     }
   },
 
-  saveCredentials: async (clientId, clientSecret) => {
-    set({ loginError: null });
-    try {
-      const result = await window.api.saveCredentials(clientId, clientSecret);
-      set({
-        credentialsConfigured: result.success,
-        loginError: result.success ? null : (result.error ?? "Could not save the credentials."),
-      });
-    } catch (error) {
-      set({ loginError: `Could not save the credentials: ${error}` });
-    }
-  },
-
-  login: async () => {
+  signIn: async () => {
     set({ loggingIn: true, loginError: null });
     try {
-      const result = await window.api.login();
-      set({
-        is_authenticated: result.isAuthenticated,
-        user_id: result.userId,
-        loggingIn: false,
-      });
+      if (!(await window.api.isWebSessionConnected())) {
+        const webResult = await window.api.webLogin();
+        if (!webResult.success) {
+          set({ loggingIn: false, loginError: webResult.error ?? "The TIDAL sign-in did not finish." });
+          return;
+        }
+      }
+      set({ isWebSessionConnected: true });
+      const result = (await window.api.isAuthenticated())
+        ? { isAuthenticated: true, userId: get().user_id }
+        : await window.api.login();
+      set({ is_authenticated: result.isAuthenticated, user_id: result.userId, loggingIn: false });
     } catch (error) {
-      set({
-        loggingIn: false,
-        loginError: `Login failed: ${error}`,
-      });
+      set({ loggingIn: false, loginError: `Sign-in failed: ${error instanceof Error ? error.message : error}` });
     }
   },
 
   logout: async () => {
-    await window.api.logout();
-    set({ is_authenticated: false, user_id: null, loginError: null });
-  },
-
-  webLogin: async () => {
-    set({ webLoginPending: true, webLoginError: null });
-    try {
-      const result = await window.api.webLogin();
-      set({
-        webLoginPending: false,
-        isWebSessionConnected: result.success,
-        webLoginError: result.success ? null : (result.error ?? "Connection failed."),
-      });
-    } catch (error) {
-      set({
-        webLoginPending: false,
-        webLoginError: `Full playback connection failed: ${error}`,
-      });
-    }
-  },
-
-  webLogout: async () => {
-    await window.api.webLogout();
-    set({ isWebSessionConnected: false, webLoginPending: false, webLoginError: null });
+    await Promise.all([window.api.logout(), window.api.webLogout()]);
+    set({ is_authenticated: false, user_id: null, loginError: null, isWebSessionConnected: false });
   },
 }));
