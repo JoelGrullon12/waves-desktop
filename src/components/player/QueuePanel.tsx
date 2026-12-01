@@ -3,9 +3,11 @@ import { GripVertical, ListStart, Music2, Play, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
+import { PANEL_ANIMATION_MS, usePresence } from "@/hooks/usePresence";
 import { formatDuration } from "@/lib/format";
 import { indexToPlaceNext } from "@/lib/queueOrder";
 import { artworkUrl } from "@/lib/tidalImage";
+import { cn } from "@/lib/utils";
 import { usePlayerStore } from "@/store/playerStore";
 import { useQueueStore } from "@/store/queueStore";
 import type { Track } from "@/types/track";
@@ -185,12 +187,14 @@ export function QueuePanel() {
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
 
+  const { isMounted, isClosing } = usePresence(isQueueOpen, PANEL_ANIMATION_MS);
+
   // Opening the panel shows where playback is, not the top of the list.
   useEffect(() => {
     if (isQueueOpen) currentRowRef.current?.scrollIntoView({ block: "center" });
   }, [isQueueOpen]);
 
-  if (!isQueueOpen) return null;
+  if (!isMounted) return null;
 
   const windowStart = Math.max(0, (currentIndex ?? 0) - ROWS_BEFORE_CURRENT);
   const windowEnd = Math.min(tracks.length, (currentIndex ?? 0) + ROWS_AFTER_CURRENT + 1);
@@ -220,10 +224,17 @@ export function QueuePanel() {
   };
 
   return (
+    // The outer column grows and shrinks (so the page beside it narrows
+    // smoothly); the inner panel keeps its width and slides.
     <aside
-      className="absolute inset-y-0 right-0 z-20 flex w-80 max-w-full flex-col border-l bg-background"
+      className={cn(
+        "shrink-0 overflow-hidden border-l bg-background",
+        isClosing ? "animate-queue-out" : "animate-queue-in",
+      )}
       data-testid="queue-panel"
+      aria-hidden={isClosing || undefined}
     >
+      <div className="flex h-full w-80 flex-col">
       <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold">Queue</h2>
@@ -285,6 +296,7 @@ export function QueuePanel() {
             )}
           </div>
         )}
+      </div>
       </div>
     </aside>
   );

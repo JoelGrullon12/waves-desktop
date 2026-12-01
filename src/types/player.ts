@@ -97,7 +97,10 @@ export type RemoteCommand =
   | { type: "next" }
   | { type: "previous" }
   | { type: "set_volume"; value: number }
-  | { type: "seek"; value: number };
+  | { type: "seek"; value: number }
+  | { type: "toggle_shuffle" }
+  | { type: "cycle_repeat" }
+  | { type: "set_like"; value: boolean };
 
 export interface RemoteState {
   trackId: string | null;
@@ -109,6 +112,13 @@ export interface RemoteState {
   positionSeconds: number;
   durationSeconds: number;
   volume: number;
+  shuffleEnabled: boolean;
+  repeatMode: "off" | "one-once" | "one" | "all";
+  isLiked: boolean;
+  isExplicit: boolean;
+  playCount: number | null;
+  playlists: string[];
+  credits: Array<{ role: string; names: string[] }>;
 }
 
 export interface RemoteControlInfo {

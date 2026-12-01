@@ -73,6 +73,7 @@ export const DATABASE_SCHEMA = `
     collection_id  TEXT NOT NULL,
     position       INTEGER NOT NULL,
     track_id       TEXT NOT NULL,
+    item_id        TEXT,
     PRIMARY KEY (collection_id, position)
   );
 
@@ -120,5 +121,14 @@ export function migrateDatabase(databaseConnection: MigratableDatabase): void {
     .all() as Array<{ name: string }>;
   if (!cachedCollectionColumns.some((column) => column.name === "source_modified_at")) {
     databaseConnection.exec("ALTER TABLE cached_collections ADD COLUMN source_modified_at TEXT");
+  }
+
+  const cachedItemColumns = databaseConnection
+    .prepare("PRAGMA table_info(cached_collection_items)")
+    .all() as Array<{ name: string }>;
+  if (!cachedItemColumns.some((column) => column.name === "item_id")) {
+    // TIDAL's id of a playlist row, needed to remove it (null until the
+    // playlist is copied again).
+    databaseConnection.exec("ALTER TABLE cached_collection_items ADD COLUMN item_id TEXT");
   }
 }

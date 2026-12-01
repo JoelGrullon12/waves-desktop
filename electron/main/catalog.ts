@@ -15,6 +15,7 @@ import {
   optionalCursor,
   requireCollectionName,
   requireMixRelationship,
+  requirePlaylistItemsToRemove,
   requirePlaylistName,
   requireResourceId,
   requireResourceIdList,
@@ -23,6 +24,7 @@ import {
 import {
   indexResources,
   attributeString,
+  attributeFlag,
   attributeNumber,
   relationshipDataIds,
   iso8601DurationToSeconds,
@@ -68,6 +70,7 @@ export interface AlbumSummary {
   artists: CatalogArtist[];
   releaseDate: string | null;
   numberOfItems: number;
+  isExplicit: boolean;
 }
 
 interface MixSummary {
@@ -85,6 +88,7 @@ interface AlbumDetail {
   artists: CatalogArtist[];
   releaseDate: string | null;
   numberOfItems: number;
+  isExplicit: boolean;
   duration: number;
 }
 
@@ -432,6 +436,7 @@ export function albumSummaryFromResource(
     artists,
     releaseDate: attributeString(resource, "releaseDate"),
     numberOfItems: attributeNumber(resource, "numberOfItems") ?? 0,
+    isExplicit: attributeFlag(resource, "explicit"),
   };
 }
 
@@ -726,6 +731,68 @@ export async function addTracksToPlaylist(playlistId: string, trackIds: string[]
   }
 }
 
+export interface PlaylistItemToRemove {
+  trackId: string;
+  // TIDAL's id of the row; null when the caller does not know it.
+  itemId: string | null;
+}
+
+// Every row of the playlist, walked page by page. Only used to find the row
+// ids a removal needs when neither the page nor the local copy knows them.
+async function allPlaylistTracks(playlistId: string): Promise<Track[]> {
+  const tracks: Track[] = [];
+  let cursor: string | null = null;
+  do {
+    const page = await getPlaylistTracksPage(playlistId, cursor);
+    tracks.push(...page.tracks);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return tracks;
+}
+
+// Removes rows from a playlist. A track given without its row id loses every
+// row it has in the playlist. Returns the ids of the rows removed, plus the
+// whole remaining list when it had to be walked (to refresh the local copy).
+export async function removeTracksFromPlaylist(
+  playlistId: string,
+  items: PlaylistItemToRemove[],
+): Promise<{ removedItemIds: string[]; remainingTracks: Track[] | null }> {
+  const rows: Array<{ trackId: string; itemId: string }> = [];
+  const unresolved = new Set<string>();
+  for (const item of items) {
+    if (item.itemId) rows.push({ trackId: item.trackId, itemId: item.itemId });
+    else unresolved.add(item.trackId);
+  }
+
+  let remainingTracks: Track[] | null = null;
+  if (unresolved.size > 0) {
+    const known = libraryHooks?.cachedPlaylistItemIds(playlistId, [...unresolved]) ?? null;
+    if (known) {
+      for (const [trackId, itemIds] of known) {
+        for (const itemId of itemIds) rows.push({ trackId, itemId });
+      }
+    } else {
+      const allTracks = await allPlaylistTracks(playlistId);
+      for (const track of allTracks) {
+        if (unresolved.has(track.id) && track.playlistItemId) {
+          rows.push({ trackId: track.id, itemId: track.playlistItemId });
+        }
+      }
+      const removed = new Set(rows.map((row) => row.itemId));
+      remainingTracks = allTracks.filter((track) => !track.playlistItemId || !removed.has(track.playlistItemId));
+    }
+  }
+
+  for (let i = 0; i < rows.length; i += MAX_TRACKS_PER_BATCH) {
+    if (i > 0) await sleep(WRITE_PACING_MS);
+    const batch = rows.slice(i, i + MAX_TRACKS_PER_BATCH);
+    await requestJson("DELETE", buildPlaylistItemsWriteUrl(playlistId), {
+      data: batch.map((row) => ({ id: row.trackId, type: "tracks", meta: { itemId: row.itemId } })),
+    });
+  }
+  return { removedItemIds: rows.map((row) => row.itemId), remainingTracks };
+}
+
 export async function createPlaylist(name: string): Promise<PlaylistSummary> {
   const playlistsUrl = new URL(`${TIDAL_CATALOG_BASE}/playlists`);
   playlistsUrl.searchParams.set("countryCode", DEFAULT_COUNTRY_CODE);
@@ -746,6 +813,8 @@ export type LibraryChange =
   | { type: "likes-added"; trackIds: string[] }
   | { type: "likes-removed"; trackIds: string[] }
   | { type: "playlist-tracks-added"; playlistId: string; trackIds: string[] }
+  // `remainingTracks` when the whole playlist was read to find the rows.
+  | { type: "playlist-items-removed"; playlistId: string; itemIds: string[]; remainingTracks: Track[] | null }
   | { type: "playlist-created"; playlistId: string; title: string }
   | { type: "playlist-renamed"; playlistId: string; title: string }
   | { type: "playlist-deleted"; playlistId: string };
@@ -755,6 +824,8 @@ export interface LibraryHooks {
   cachedTrackIds: (collectionId: string) => string[] | null;
   // Copied tracks among the ids (empty when the copy is off).
   knownTracks: (trackIds: string[]) => Map<string, Track>;
+  // Row ids of tracks in a copied playlist; null when not all are known.
+  cachedPlaylistItemIds: (playlistId: string, trackIds: string[]) => Map<string, string[]> | null;
   onChange: (change: LibraryChange) => void;
 }
 
@@ -834,6 +905,13 @@ export function registerCatalogHandlers(): void {
     const trackIds = requireResourceIdList(rawTrackIds, "track ids");
     await addTracksToPlaylist(playlistId, trackIds);
     libraryHooks?.onChange({ type: "playlist-tracks-added", playlistId, trackIds });
+  });
+  handleTrusted("catalog:remove-tracks-from-playlist", async (_event, rawPlaylistId, rawItems) => {
+    const playlistId = requireResourceId(rawPlaylistId, "playlist id");
+    const items = requirePlaylistItemsToRemove(rawItems);
+    const { removedItemIds, remainingTracks } = await removeTracksFromPlaylist(playlistId, items);
+    libraryHooks?.onChange({ type: "playlist-items-removed", playlistId, itemIds: removedItemIds, remainingTracks });
+    return removedItemIds.length;
   });
   handleTrusted("catalog:create-playlist", async (_event, name) => {
     const playlist = await createPlaylist(requirePlaylistName(name));

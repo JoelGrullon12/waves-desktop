@@ -1,5 +1,5 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { Disc3, Heart, HeartOff, ListEnd, ListPlus, ListStart, Play, User } from "lucide-react";
+import { Disc3, Heart, HeartOff, ListEnd, ListMinus, ListPlus, ListStart, Play, Plus, User } from "lucide-react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useIsLiked, useLikedStore } from "@/store/likedStore";
@@ -17,6 +17,13 @@ interface TrackContextMenuProps {
   showPlay?: boolean;
   // Element the trigger renders as (a <div> by default).
   className?: string;
+  // Every selected row when this one is part of a selection of two or more:
+  // the menu then acts on all of them.
+  selection?: Track[];
+  // The playlist this row is shown in (the track is known to be in it).
+  fromPlaylistId?: string;
+  // Present in a playlist the user owns.
+  onRemoveFromPlaylist?: (tracks: Track[]) => void;
 }
 
 const ITEM_CLASS =
@@ -24,7 +31,16 @@ const ITEM_CLASS =
 const ICON_CLASS = "size-4 shrink-0 text-muted-foreground";
 
 // Right-click menu of a track row.
-export function TrackContextMenu({ track, children, onPlay, showPlay = true, className }: TrackContextMenuProps) {
+export function TrackContextMenu({
+  track,
+  children,
+  onPlay,
+  showPlay = true,
+  className,
+  selection,
+  fromPlaylistId,
+  onRemoveFromPlaylist,
+}: TrackContextMenuProps) {
   const navigate = useNavigate();
   const isLiked = useIsLiked(track.id);
   const setLiked = useLikedStore((state) => state.setLiked);
@@ -51,15 +67,60 @@ export function TrackContextMenu({ track, children, onPlay, showPlay = true, cla
     }
   };
 
+  const popupClass =
+    "min-w-52 overflow-hidden rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none";
+
+  if (selection && selection.length > 1) {
+    const count = selection.length;
+    return (
+      <ContextMenu.Root>
+        <ContextMenu.Trigger render={<div className={className} />}>{children}</ContextMenu.Trigger>
+        <ContextMenu.Portal>
+          <ContextMenu.Positioner align="start" alignOffset={-4} sideOffset={4} className="z-50">
+            <ContextMenu.Popup data-testid="track-context-menu" className={popupClass}>
+              <p className="px-2 py-1 text-xs text-muted-foreground">{count} songs selected</p>
+              <ContextMenu.Item className={ITEM_CLASS} onClick={() => void playNext(selection)}>
+                <ListStart className={ICON_CLASS} aria-hidden />
+                Play next
+              </ContextMenu.Item>
+              <ContextMenu.Item className={ITEM_CLASS} onClick={() => void addToQueue(selection)}>
+                <ListEnd className={ICON_CLASS} aria-hidden />
+                Add to queue
+              </ContextMenu.Item>
+              <ContextMenu.Separator className="my-1 h-px bg-border" />
+              <ContextMenu.Item
+                className={ITEM_CLASS}
+                onClick={() => openPlaylistDialog(selection, { fromPlaylistId })}
+              >
+                <ListPlus className={ICON_CLASS} aria-hidden />
+                Add {count} songs to playlists…
+              </ContextMenu.Item>
+              <ContextMenu.Item
+                className={ITEM_CLASS}
+                onClick={() => openPlaylistDialog(selection, { fromPlaylistId, startWithNewPlaylist: true })}
+              >
+                <Plus className={ICON_CLASS} aria-hidden />
+                New playlist with {count} songs…
+              </ContextMenu.Item>
+              {onRemoveFromPlaylist && (
+                <ContextMenu.Item className={ITEM_CLASS} onClick={() => onRemoveFromPlaylist(selection)}>
+                  <ListMinus className={ICON_CLASS} aria-hidden />
+                  Remove {count} songs from this playlist
+                </ContextMenu.Item>
+              )}
+            </ContextMenu.Popup>
+          </ContextMenu.Positioner>
+        </ContextMenu.Portal>
+      </ContextMenu.Root>
+    );
+  }
+
   return (
     <ContextMenu.Root>
       <ContextMenu.Trigger render={<div className={className} />}>{children}</ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Positioner align="start" alignOffset={-4} sideOffset={4} className="z-50">
-          <ContextMenu.Popup
-            data-testid="track-context-menu"
-            className="min-w-52 overflow-hidden rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none"
-          >
+          <ContextMenu.Popup data-testid="track-context-menu" className={popupClass}>
             {showPlay && (
               <ContextMenu.Item className={ITEM_CLASS} onClick={play}>
                 <Play className={ICON_CLASS} aria-hidden />
@@ -75,10 +136,16 @@ export function TrackContextMenu({ track, children, onPlay, showPlay = true, cla
               Add to queue
             </ContextMenu.Item>
             <ContextMenu.Separator className="my-1 h-px bg-border" />
-            <ContextMenu.Item className={ITEM_CLASS} onClick={() => openPlaylistDialog([track])}>
+            <ContextMenu.Item className={ITEM_CLASS} onClick={() => openPlaylistDialog([track], { fromPlaylistId })}>
               <ListPlus className={ICON_CLASS} aria-hidden />
               Add to playlists…
             </ContextMenu.Item>
+            {onRemoveFromPlaylist && (
+              <ContextMenu.Item className={ITEM_CLASS} onClick={() => onRemoveFromPlaylist([track])}>
+                <ListMinus className={ICON_CLASS} aria-hidden />
+                Remove from this playlist
+              </ContextMenu.Item>
+            )}
             <ContextMenu.Item className={ITEM_CLASS} onClick={() => void toggleLiked()}>
               {isLiked ? (
                 <HeartOff className={ICON_CLASS} aria-hidden />

@@ -14,8 +14,14 @@ export function LibraryCacheSection() {
       <p className="mt-1 text-sm text-muted-foreground">
         Keeps the titles, artists and artwork addresses of your liked songs and playlists on this
         computer. Lists open at once, and searching your collection also covers your playlists and
-        shows which ones each track is in. Copying a large library takes a few minutes and is
-        repeated every time the app starts.
+        shows which ones each track is in. The first copy of a large library takes a few minutes;
+        after that only what changed is copied again.
+      </p>
+      <p className="mt-2 text-sm text-muted-foreground" data-testid="page-memory-note">
+        With the copy on, Waves lets go of the pages you leave after two minutes and reads them
+        from the disk when you come back, so it uses little memory. Without it, your playlists,
+        songs and albums stay in memory for 20 minutes so going back is quick and asks TIDAL less
+        often, at the cost of more memory.
       </p>
       {status && (
         <div className="mt-3 flex flex-col gap-2 text-sm" data-testid="cache-status">

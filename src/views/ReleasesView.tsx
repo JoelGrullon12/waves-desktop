@@ -35,7 +35,6 @@ export function ReleasesView() {
       return result.data;
     },
     staleTime: 60 * 60 * 1000,
-    gcTime: 6 * 60 * 60 * 1000,
   });
 
   const months = useMemo(() => {

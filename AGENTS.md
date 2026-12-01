@@ -159,8 +159,10 @@ truth (do not duplicate it into docs). Channel families:
 - `library:update-playlist` / `library:*-playlist-cover*` — edit a playlist the user owns (the image
   is picked in a native dialog in the main process)
 - `catalog:*` / `library:*` — TIDAL v2 reads (search, albums, playlists, mixes, artists, liked
-  tracks, releases feed, collection albums/artists) and writes (like/unlike, add to playlist,
-  create/delete playlist)
+  tracks, releases feed, collection albums/artists) and writes (like/unlike, add to / remove from
+  playlist, create/delete playlist)
+- `window:*` — the frameless window's own title bar (minimize, maximize, close, `maximized-changed`
+  event) and the tray menu's `tray-command` event (see "Window, title bar and tray")
 - `player:*` — playback engine commands, plus the `player:state` and `player:media-key` events
 - `preferences:*` / `queue:*` — settings and the saved play queue (SQLite)
 - `stats:*` — play counts, smart shuffle order, top played
@@ -200,7 +202,8 @@ for changes to existing tables). Tables:
   once into `settings.ini` (see "Configuration and data folder") and the rows are deleted.
 - `queued_tracks` — the play queue as it was when the app closed.
 - `cached_tracks`, `cached_collections`, `cached_collection_items`, `metadata_cache_state` — the
-  optional local library copy.
+  optional local library copy. `cached_collection_items.item_id` is TIDAL's id of a playlist row
+  (needed to remove it); the track payload in `cached_tracks` never carries it.
 - `cached_track_details` — tracks fetched by id, kept 3 days (`trackDetailsCache.ts`).
 - `cached_responses` — slow-changing answers (Home rows, releases feed), kept hours (`responseCache.ts`).
 
@@ -227,8 +230,9 @@ copies the files, removes the originals and restarts the app. Chromium's data (T
 session, Widevine CDM) and the OAuth token bundle always stay in `userData`.
 
 In the data folder:
-- `settings.ini` — every renderer setting (keys in `src/lib/preferences.ts`) plus `cache.enabled`,
-  `remote.enabled`, `remote.port`, `updates.prerelease`. Hand-written INI reader/writer (`iniFile.ts`), sections from
+- `settings.ini` — every renderer setting (keys in `src/lib/preferences.ts`; also `trackSort.<list>`,
+  each list's remembered order, and `window.closeAction`, read by the main process too) plus
+  `cache.enabled`, `remote.enabled`, `remote.port`, `updates.prerelease`. Hand-written INI reader/writer (`iniFile.ts`), sections from
   the first segment of the dotted key; written atomically (`preferencesFile.ts`).
 - `app-secrets` — one safeStorage-encrypted JSON (`appSecrets.ts`): the user's own TIDAL client
   id/secret (only when they chose their own app), Turso URL/token, the Google refresh token and
@@ -339,6 +343,13 @@ log out and log in once to re-mint.
   `/playlists/{id}/relationships/suggestedCoverArts` is always empty (verified 2026-11-16). The
   editor still tries and explains the refusal; do not route these writes through the web session
   to get around the developer app's access tier.
+- **Removing rows from a playlist** (`removeTracksFromPlaylist` in `catalog.ts`): `DELETE
+  /playlists/{id}/relationships/items` with `{ id, type: "tracks", meta: { itemId } }` works with the
+  app token (verified 2026-11-30). `itemId` (and `addedAt`) come in the `meta` of each playlist
+  item; the parser keeps it as `Track.playlistItemId`. When neither the page nor the local copy
+  knows a row's id, the playlist is read once to find it.
+- Tracks and albums carry `explicit` (and tracks `ai`, "made with AI", listed in the spec but not
+  seen in answers yet, 2026-11-30); shown as "E" / "AI" marks (`ContentBadges`).
 - Album tracks: `GET /albums/{id}/relationships/items?include=items.albums,items.artists`.
 - Playlist tracks: `GET /playlists/{id}/relationships/items?include=items.albums,items.artists`.
 - Album items have `trackNumber` and `volumeNumber` in their `meta` object.
@@ -402,6 +413,7 @@ waves-desktop/
 │   │   ├── webSessionAuth.ts       # First-party web session for FULL playback (sign-in window)
 │   │   ├── tidalWebPlayer.ts       # Playback engine: hidden window with TIDAL's web player
 │   │   ├── tidalWebPlayerScript.ts # Everything specific to TIDAL's page (Redux actions, snapshot)
+│   │   ├── appWindow.ts            # Frameless window controls, close-to-tray, tray icon + IPC
 │   │   ├── appDataLocation.ts      # Data folder: where it is, moving it + IPC
 │   │   ├── appSecrets.ts           # Encrypted secrets file (TIDAL app, Turso, remote token)
 │   │   ├── fileLog.ts              # Copies the main process console into logs/main.log
@@ -463,10 +475,11 @@ waves-desktop/
     ├── App.tsx                     # Router (react-router v8) + global error/session handling
     │
     ├── components/
-    │   ├── layout/                 # AppShell, Sidebar, SidebarPlaylists
+    │   ├── layout/                 # AppShell, TitleBar, HistoryButtons, Sidebar, SidebarPlaylists
     │   ├── media/                  # MediaCard, MediaGrid, HorizontalScroll, ArtistCardLink, SortControl,
     │   │                           #   ZoomableImage (click-to-enlarge artwork viewer), PlaylistEditDialog,
-    │   │                           #   AlbumCredits (an album's credits gathered from its tracks)
+    │   │                           #   AlbumCredits (an album's credits gathered from its tracks),
+    │   │                           #   ContentBadges (explicit / AI marks)
     │   ├── player/                 # PlayerBar, QueuePanel, NowPlayingPanel (track details, synced lyrics)
     │   ├── settings/               # One component per Settings section (sync, remote, cache, own TIDAL app, app data, updates)
     │   ├── tracks/                 # TrackList, TrackContextMenu, AddToPlaylistsDialog, ArtistLinks
@@ -569,6 +582,14 @@ namespaces are missing, and without it the zygote dies (SIGTRAP) before any app 
 the app can not add the flags itself. `linux.executableArgs` is now `[]`. Relaunching from the
 app (moving the data folder) must start `$APPIMAGE`, not `process.execPath`, which lives in the
 AppImage's temporary mount.
+
+**Icon on Wayland.** The compositor matches a window to its icon through the `app_id`, which Electron
+takes from `desktopName` in `package.json` (`waves-desktop.desktop`); `linux.syncDesktopName: true`
+makes the packaged `.desktop` file and its `StartupWMClass` match it. The window also sets `icon`, which
+KDE Plasma shows even with no `.desktop` file installed (verified 2026-11-30 with `npm run dev` and
+the AppImage). The icon is imported with `?asset&asarUnpack` and packaged as `resources/icon.png`
+outside `app.asar` (`files` / `asarUnpack` in `electron-builder.yml`): `nativeImage` can not read it
+from inside the archive, and without it the window and the tray get an empty image.
 
 ## Architectural Decisions
 
@@ -713,8 +734,15 @@ shuffle can be undone. Repeat modes: `off | one-once | one | all` (`one-once` tu
 after its extra play). Volume, shuffle, repeat and the queue are restored on start.
 The queue's `PlaybackSource` carries a title and a route, shown as "Playing from …" in the player
 bar and the queue panel. Queue rows reorder by drag and drop (native HTML5 drag events) and have a
-right-click menu (Play, Place next in queue, Remove). In track lists only the ▶ button of a row
-(or Play in its menu) starts playback; clicking the row does nothing.
+right-click menu (Play, Place next in queue, Remove). In track lists a click selects a row
+(Ctrl/Shift for more, `src/lib/trackSelection.ts`, Escape clears) and a double click, the row's ▶
+or Play in its menu starts playback, always from the whole list (also when it is filtered or still
+loading). The right-click menu of a selection acts on all of it (play next, add to queue, add to
+playlists, new playlist, remove from this playlist). Track lists sort from a header row
+(`sortAfterHeaderClick` in `src/lib/trackSort.ts`): "#" flips the list's own order, Title cycles
+title ↑ ↓ then artist ↑ ↓ then back, Album and Duration ↑ ↓ off, Plays (liked songs and playlists
+only) ↓ ↑ off. The liked songs and each playlist remember their order; an album or mix goes back to
+TIDAL's on the next visit. The queue follows the order shown.
 
 ### Play count sync (Phase P, 0.7.0)
 Rules in `playSync.ts` (pure); one backend at a time, chosen in `playCountSync.ts`: Turso when a
@@ -747,7 +775,26 @@ and after counted plays.
 enabled in Settings. The pairing token travels in the URL shown as a QR code; every request
 without it is refused, and "Make a new code" invalidates paired phones. Commands are validated in
 `remoteProtocol.ts` and executed by the renderer (`useRemoteControlBridge`), which also publishes
-the state. The firewall may need the port opened.
+the state: the track, play/pause, position, volume, shuffle, repeat, like, and the user's data about
+the track (play count, playlists, credits; the same queries as "Now playing"). Every list in the
+state is bounded in `sanitizeRemoteState`. The page follows the desktop look, with lucide's icons as
+inline SVG (no external files: its CSP allows none). The firewall may need the port opened.
+
+### Window, title bar and tray
+The main window has no system frame (`frame: false`, no application menu): `TitleBar` draws the
+logo and the minimize / maximize / close buttons on Linux and Windows alike, above everything,
+outside the error boundary. Development keeps F12 / Ctrl+Shift+I and Ctrl+R. One copy runs per
+profile (`requestSingleInstanceLock`); a second launch shows the running window. Settings → "Closing
+the window": quit (default) or keep playing in the tray; then closing only hides the window (the
+page keeps the queue, the engine keeps playing, the remote keeps answering, `backgroundThrottling`
+is off) and the tray icon (`appWindow.ts`) opens it again, plays/pauses, skips or quits.
+
+### Navigation and page memory
+Back / forward buttons sit above the page (`HistoryButtons`, also Alt+←/→ and the mouse's side
+buttons); the history keeps only addresses, so the search keeps its text and scope in the URL
+(`#/search?q=…&scope=…`). The data of a page that is no longer shown is let go after
+`pageMemory.ts`'s default `gcTime`: 2 min with the local library copy (lists come back from disk),
+20 min without it (coming back would ask TIDAL again). Pages do not set their own `gcTime`.
 
 ### Local library copy (optional)
 Off by default (Settings → "Local library copy"). When on, `metadataCache.ts` copies the liked
@@ -833,7 +880,7 @@ the box.
 ### React Router v8
 Declarative mode, flat route tree, **hash routes** (`HashRouter`): the packaged app is a `file://`
 page, where a path-based URL points at the disk on reload and carries a drive letter on Windows. Current routes: `/` (Home), `/songs` (liked tracks),
-`/search`, `/favorites`, `/library`, `/releases`, `/artists/:artistId`, `/settings`,
+`/search` (`?q=…&scope=…`), `/favorites`, `/library`, `/releases`, `/artists/:artistId`, `/settings`,
 `/albums/:albumId`, `/playlists/:playlistId`, `/mixes/:mixType/:mixId`. The phone remote is not a
 route: it is a separate page served by the main process.
 

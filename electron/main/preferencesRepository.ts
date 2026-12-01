@@ -58,14 +58,27 @@ export class QueueRepository {
   }
 }
 
+type PreferenceListener = (key: string, value: string) => void;
+const preferenceListeners = new Set<PreferenceListener>();
+
+// For main-process features that follow a renderer setting as it changes
+// (e.g. the tray while "close to tray" is switched on or off).
+export function onPreferenceSet(listener: PreferenceListener): () => void {
+  preferenceListeners.add(listener);
+  return () => preferenceListeners.delete(listener);
+}
+
 export function registerPreferencesHandlers(): void {
   const preferences = getPreferences();
   const queue = new QueueRepository(getDatabase());
 
   handleTrusted("preferences:get-all", () => preferences.getAll());
-  handleTrusted("preferences:set", (_event, key, value) =>
-    preferences.set(requirePreferenceKey(key), requirePreferenceValue(value)),
-  );
+  handleTrusted("preferences:set", (_event, key, value) => {
+    const preferenceKey = requirePreferenceKey(key);
+    const preferenceValue = requirePreferenceValue(value);
+    preferences.set(preferenceKey, preferenceValue);
+    for (const listener of preferenceListeners) listener(preferenceKey, preferenceValue);
+  });
   handleTrusted("queue:save", (_event, trackIds) =>
     queue.save(requireResourceIdList(trackIds, "track ids")),
   );

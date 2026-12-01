@@ -21,6 +21,11 @@ directories:
   output: dist
 files:
   - out/**
+  # The window and tray icon (electron/main/appWindow.ts). Unpacked because
+  # nativeImage reads the file itself, outside Electron's asar support.
+  - resources/icon.png
+asarUnpack:
+  - resources/icon.png
 # VMP signature for Widevine on Windows: without it TIDAL refuses the license
 # (ACCESS_DENIED, PlaybackError S6007). Does nothing for Linux targets.
 afterSign: ./scripts/vmpSign.mjs
@@ -65,3 +70,7 @@ linux:
   # The Chromium flags come from the launcher script (afterPack above), so the
   # .desktop entries start the app with no arguments of their own.
   executableArgs: []
+  # Wayland finds a window's icon through its app_id, which Electron takes from
+  # `desktopName` in package.json (waves-desktop); the .desktop file name and its
+  # StartupWMClass must match it, or the taskbar shows the generic icon.
+  syncDesktopName: true

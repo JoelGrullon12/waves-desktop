@@ -9,17 +9,25 @@ previews) using your paid subscription.
 - Full-length playback (up to Max quality) through TIDAL's own web player, which runs in a
   hidden window; Waves owns the queue and the interface.
 - Home, library (playlists, albums, artists — sortable), releases feed, artist pages, liked
-  songs, search on TIDAL or inside your own collection.
+  songs, search on TIDAL or inside your own collection; back / forward buttons like a browser.
+- Song lists sort by clicking their column headers (title, then artist, album, duration, plays);
+  liked songs and playlists keep their order. Select several songs with Ctrl / Shift and act on all
+  of them.
 - Queue with shuffle, repeat (off / once / track / all), drag and drop reordering and "Place next
   in queue", restored when the app starts; "Playing from …" links back to the playlist or album.
 - **Now playing** panel: large artwork, every artist, play count, the playlists holding the track,
-  credits and **synced lyrics** (click a line to jump to it).
-- Like / unlike, add to several playlists at once, create, edit (name, description) and delete
-  playlists; search inside a playlist or album; album credits.
+  credits and **synced lyrics** (click a line to jump to it; scroll to read ahead and "Sync" to
+  follow the song again).
+- Like / unlike, add to or remove from several playlists at once, create a playlist from a
+  selection, edit (name, description) and delete playlists; search inside a playlist or album;
+  album credits; explicit marks.
 - **Play counts** kept locally and **smart shuffle** that plays the least heard tracks first.
 - **Favorites**: your most played tracks of the last days.
-- Optional **Turso sync** of the play counts across devices.
-- Optional **phone remote**: scan a QR code and control playback from the phone's browser.
+- Optional **sync of the play counts** across devices through your own Google Drive (or Turso).
+- Optional **phone remote**: scan a QR code and control playback from the phone's browser
+  (shuffle, repeat, like, and the track's play count, playlists and credits).
+- Its own title bar on Linux and Windows, and optionally keeps playing in the tray when the window
+  is closed.
 - Optional **local library copy** for instant lists and a collection search that also covers
   your playlists.
 - Light / dark / system theme.

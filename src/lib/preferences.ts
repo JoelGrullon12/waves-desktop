@@ -13,6 +13,8 @@ export const PREFERENCE_KEYS = {
   favoritesLimit: "favorites.limit",
   favoritesWindowDays: "favorites.windowDays",
   theme: "ui.theme",
+  // Read by the main process too (electron/main/appWindow.ts).
+  windowCloseAction: "window.closeAction",
   sidebarCollapsed: "ui.sidebarCollapsed",
   sidebarShowMore: "ui.sidebarShowMore",
   sidebarPlaylistSort: "ui.sidebarPlaylistSort",

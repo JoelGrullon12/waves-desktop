@@ -11,6 +11,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { ZoomableImage } from "@/components/media/ZoomableImage";
 import { ArtistLinks } from "@/components/tracks/ArtistLinks";
@@ -26,6 +27,12 @@ import { useQueueStore } from "@/store/queueStore";
 // A filled circle behind an active toggle: the icon alone (bold or not) is
 // hard to tell apart.
 const ACTIVE_TOGGLE_CLASS = "rounded-full bg-primary/15 text-primary hover:bg-primary/25 hover:text-primary";
+
+// The filled part of a seek/volume bar, read by the `range-slider` styles.
+function rangeFill(value: number, maximum: number): CSSProperties {
+  const percent = maximum > 0 ? Math.min(100, Math.max(0, (value / maximum) * 100)) : 0;
+  return { "--range-fill": `${percent}%` } as CSSProperties;
+}
 
 const REPEAT_LABELS: Record<RepeatMode, string> = {
   off: "Repeat is off",
@@ -241,7 +248,8 @@ export function PlayerBar() {
             value={position}
             disabled={!currentTrack}
             aria-label="Seek"
-            className="h-1.5 w-36 cursor-pointer appearance-none rounded-full bg-muted accent-primary sm:w-56 lg:w-72"
+            className="range-slider w-36 sm:w-56 lg:w-72"
+            style={rangeFill(position, total)}
             onChange={(event) => void seek(Number(event.target.value))}
           />
           <span className="w-10 text-xs tabular-nums text-muted-foreground">
@@ -279,7 +287,8 @@ export function PlayerBar() {
           step={1}
           value={volume}
           aria-label="Volume"
-          className="h-1.5 w-24 cursor-pointer appearance-none rounded-full bg-muted accent-primary max-md:hidden"
+          className="range-slider w-24 max-md:hidden"
+          style={rangeFill(volume, 100)}
           onChange={(event) => setVolume(Number(event.target.value))}
         />
         <Button

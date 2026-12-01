@@ -58,7 +58,7 @@ export class MetadataCacheRepository {
        ON CONFLICT(track_id) DO UPDATE SET payload = excluded.payload`,
     );
     const insertItem = this.databaseConnection.prepare(
-      "INSERT INTO cached_collection_items (collection_id, position, track_id) VALUES (?, ?, ?)",
+      "INSERT INTO cached_collection_items (collection_id, position, track_id, item_id) VALUES (?, ?, ?, ?)",
     );
     this.inTransaction(() => {
       this.databaseConnection
@@ -74,8 +74,10 @@ export class MetadataCacheRepository {
         .prepare("DELETE FROM cached_collection_items WHERE collection_id = ?")
         .run(collectionId);
       tracks.forEach((track, position) => {
-        upsertTrack.run(track.id, JSON.stringify(track));
-        insertItem.run(collectionId, position, track.id);
+        // The row id belongs to this playlist row, not to the track.
+        const { playlistItemId, ...sharedTrack } = track;
+        upsertTrack.run(track.id, JSON.stringify(sharedTrack));
+        insertItem.run(collectionId, position, track.id, playlistItemId ?? null);
       });
     });
   }
@@ -112,13 +114,49 @@ export class MetadataCacheRepository {
     if (!exists) return null;
     const rows = this.databaseConnection
       .prepare(
-        `SELECT cached_tracks.payload FROM cached_collection_items
+        `SELECT cached_tracks.payload, cached_collection_items.item_id FROM cached_collection_items
          JOIN cached_tracks ON cached_tracks.track_id = cached_collection_items.track_id
          WHERE cached_collection_items.collection_id = ?
          ORDER BY cached_collection_items.position`,
       )
-      .all(collectionId) as unknown as Array<{ payload: string }>;
-    return rows.map((row) => JSON.parse(row.payload) as Track);
+      .all(collectionId) as unknown as Array<{ payload: string; item_id: string | null }>;
+    return rows.map((row) => {
+      const track = JSON.parse(row.payload) as Track;
+      return row.item_id ? { ...track, playlistItemId: row.item_id } : track;
+    });
+  }
+
+  // The row ids of these tracks in a playlist (every row when a track is in it
+  // twice); null when the playlist is not copied or a row has no id yet.
+  playlistItemIds(collectionId: string, trackIds: string[]): Map<string, string[]> | null {
+    const tracks = this.collectionTracks(collectionId);
+    if (tracks === null) return null;
+    const wanted = new Set(trackIds);
+    const itemIds = new Map<string, string[]>();
+    for (const track of tracks) {
+      if (!wanted.has(track.id)) continue;
+      if (!track.playlistItemId) return null;
+      itemIds.set(track.id, [...(itemIds.get(track.id) ?? []), track.playlistItemId]);
+    }
+    return itemIds;
+  }
+
+  // Removes playlist rows by their ids, keeping the rest in order.
+  collectionTitle(collectionId: string): string | null {
+    return this.collection(collectionId)?.title ?? null;
+  }
+
+  removePlaylistItems(collectionId: string, itemIds: string[]): void {
+    const current = this.collectionTracks(collectionId);
+    const collection = this.collection(collectionId);
+    if (current === null || !collection) return;
+    const removed = new Set(itemIds);
+    this.replaceCollection(
+      collectionId,
+      "playlist",
+      collection.title,
+      current.filter((track) => !track.playlistItemId || !removed.has(track.playlistItemId)),
+    );
   }
 
   // Newly liked tracks go first (the list is newest first); a playlist grows

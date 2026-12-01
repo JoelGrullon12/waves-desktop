@@ -21,7 +21,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, AppErro
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <main className="flex h-screen flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground">
+      <main className="flex h-full flex-col items-center justify-center gap-3 bg-background p-6 text-center text-foreground">
         <h1 className="text-lg font-semibold">Something went wrong</h1>
         <p className="max-w-lg text-sm text-muted-foreground">{this.state.error.message}</p>
         <p className="max-w-lg text-xs text-muted-foreground">

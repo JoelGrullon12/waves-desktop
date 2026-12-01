@@ -14,6 +14,7 @@ export interface MediaSummary {
   cover?: string | null;
   numberOfItems?: number;
   releaseDate?: string;
+  isExplicit?: boolean;
 }
 
 export interface PlaylistSummary {
@@ -34,6 +35,7 @@ export interface AlbumSummary {
   artists: ArtistSummary[];
   releaseDate?: string | null;
   numberOfItems: number;
+  isExplicit?: boolean;
 }
 
 export interface MixSummary {
@@ -51,6 +53,7 @@ export interface AlbumDetail {
   artists: ArtistSummary[];
   releaseDate?: string | null;
   numberOfItems: number;
+  isExplicit?: boolean;
   duration: number;
 }
 

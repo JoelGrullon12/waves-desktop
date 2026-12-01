@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { ArtistCardLink } from "@/components/media/ArtistCardLink";
 import { HorizontalScroll } from "@/components/media/HorizontalScroll";
 import { MediaCard } from "@/components/media/MediaCard";
@@ -41,7 +42,7 @@ const COLLECTION_SOURCE: PlaybackSource = {
 // a TIDAL search costs four requests (tracks, albums, artists, playlists).
 const DEBOUNCE_MS = 500;
 // Going back to a search already made shows it again without asking TIDAL.
-const TIDAL_SEARCH_QUERY_OPTIONS = { staleTime: 10 * 60 * 1000, gcTime: 30 * 60 * 1000 } as const;
+const TIDAL_SEARCH_QUERY_OPTIONS = { staleTime: 10 * 60 * 1000 } as const;
 // Rows shown before the user asks for more; a broad term can match hundreds.
 const COLLECTION_RESULTS_STEP = 100;
 
@@ -274,15 +275,32 @@ function CollectionResults({ query }: { query: string }) {
 }
 
 export function SearchView() {
-  const [query, setQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  // TIDAL is the default scope on every visit.
-  const [scope, setScope] = useState<SearchScope>("tidal");
+  // The search lives in the address (`?q=…&scope=…`), so coming back from an
+  // album or artist shows it again: the page keeps only that reference and the
+  // results come back from the query cache (or are asked again).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const debouncedQuery = (searchParams.get("q") ?? "").trim();
+  // TIDAL is the default scope.
+  const scope: SearchScope = searchParams.get("scope") === "collection" ? "collection" : "tidal";
+  const [query, setQuery] = useState(debouncedQuery);
+
+  const updateSearch = (nextQuery: string, nextScope: SearchScope) => {
+    const next = new URLSearchParams();
+    if (nextQuery !== "") next.set("q", nextQuery);
+    if (nextScope !== "tidal") next.set("scope", nextScope);
+    // Typing refines one search; it is not a new page in the history.
+    setSearchParams(next, { replace: true });
+  };
+  const setScope = (nextScope: SearchScope) => updateSearch(query.trim(), nextScope);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), DEBOUNCE_MS);
+    const trimmed = query.trim();
+    if (trimmed === debouncedQuery) return;
+    const timer = window.setTimeout(() => updateSearch(trimmed, scope), DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [query]);
+    // updateSearch is rebuilt every render; the timer only depends on these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, debouncedQuery, scope]);
 
   const searchEnabled = debouncedQuery.length > 0;
   const isCacheReady = useIsCacheReady();

@@ -33,6 +33,7 @@ export function albumToMedia(album: AlbumSummary): MediaSummary {
     cover: album.cover,
     numberOfItems: album.numberOfItems,
     releaseDate: album.releaseDate ?? undefined,
+    isExplicit: album.isExplicit,
   };
 }
 

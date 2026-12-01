@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { ArtistCardLink } from "@/components/media/ArtistCardLink";
 import { MediaGrid } from "@/components/media/MediaGrid";
@@ -29,7 +30,7 @@ const TABS: Array<{ id: LibraryTab; label: string }> = [
   { id: "albums", label: "Albums" },
   { id: "artists", label: "Artists" },
 ];
-const QUERY_OPTIONS = { staleTime: 5 * 60 * 1000, gcTime: 30 * 60 * 1000 } as const;
+const QUERY_OPTIONS = { staleTime: 5 * 60 * 1000 } as const;
 
 function LoadingRow() {
   return (
@@ -43,7 +44,18 @@ const isPlaylistSortKey = isSortKeyOf(PLAYLIST_SORT_LABELS);
 const isAlbumSortKey = isSortKeyOf(ALBUM_SORT_LABELS);
 const isArtistSortKey = isSortKeyOf(ARTIST_SORT_LABELS);
 
-function PlaylistsTab({ filter }: { filter: string }) {
+interface TabProps {
+  filter: string;
+  // The header spot next to the section switch where the tab shows its sort control.
+  sortSlot: HTMLElement | null;
+}
+
+// Renders a tab's sort control in the header, beside the section switch.
+function InSortSlot({ slot, children }: { slot: HTMLElement | null; children: ReactNode }) {
+  return slot ? createPortal(children, slot) : null;
+}
+
+function PlaylistsTab({ filter, sortSlot }: TabProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { openMedia, startPlayback, playError } = useMediaActions();
@@ -99,14 +111,16 @@ function PlaylistsTab({ filter }: { filter: string }) {
 
   return (
     <>
-      <SortControl
-        listName="playlists"
-        labels={PLAYLIST_SORT_LABELS}
-        sortKey={sort.sortKey}
-        descending={sort.descending}
-        onChange={sort.setSort}
-        className="mb-4 max-w-56"
-      />
+      <InSortSlot slot={sortSlot}>
+        <SortControl
+          listName="playlists"
+          labels={PLAYLIST_SORT_LABELS}
+          sortKey={sort.sortKey}
+          descending={sort.descending}
+          onChange={sort.setSort}
+          className="max-w-56"
+        />
+      </InSortSlot>
       <form className="mb-5 flex max-w-md items-center gap-2" onSubmit={(event) => void createPlaylist(event)}>
         <input
           type="text"
@@ -152,7 +166,7 @@ function PlaylistsTab({ filter }: { filter: string }) {
   );
 }
 
-function AlbumsTab({ filter }: { filter: string }) {
+function AlbumsTab({ filter, sortSlot }: TabProps) {
   const { openMedia, startPlayback, playError } = useMediaActions();
   const albumsQuery = useInfiniteQuery({
     queryKey: ["collection-albums"],
@@ -194,14 +208,16 @@ function AlbumsTab({ filter }: { filter: string }) {
 
   return (
     <>
-      <SortControl
-        listName="albums"
-        labels={ALBUM_SORT_LABELS}
-        sortKey={sort.sortKey}
-        descending={sort.descending}
-        onChange={sort.setSort}
-        className="mb-4 max-w-56"
-      />
+      <InSortSlot slot={sortSlot}>
+        <SortControl
+          listName="albums"
+          labels={ALBUM_SORT_LABELS}
+          sortKey={sort.sortKey}
+          descending={sort.descending}
+          onChange={sort.setSort}
+          className="max-w-56"
+        />
+      </InSortSlot>
       {playError && (
         <p role="alert" className="pb-4 text-sm text-destructive">
           Couldn't start playback: {playError}
@@ -234,7 +250,7 @@ function AlbumsTab({ filter }: { filter: string }) {
   );
 }
 
-function ArtistsTab({ filter }: { filter: string }) {
+function ArtistsTab({ filter, sortSlot }: TabProps) {
   const artistsQuery = useInfiniteQuery({
     queryKey: ["collection-artists"],
     initialPageParam: null as string | null,
@@ -268,14 +284,16 @@ function ArtistsTab({ filter }: { filter: string }) {
 
   return (
     <>
-      <SortControl
-        listName="artists"
-        labels={ARTIST_SORT_LABELS}
-        sortKey={sort.sortKey}
-        descending={sort.descending}
-        onChange={sort.setSort}
-        className="mb-4 max-w-56"
-      />
+      <InSortSlot slot={sortSlot}>
+        <SortControl
+          listName="artists"
+          labels={ARTIST_SORT_LABELS}
+          sortKey={sort.sortKey}
+          descending={sort.descending}
+          onChange={sort.setSort}
+          className="max-w-56"
+        />
+      </InSortSlot>
       {artistsQuery.isLoading && <LoadingRow />}
       {artistsQuery.isError && (
         <p role="alert" className="py-8 text-center text-sm text-destructive">
@@ -312,6 +330,7 @@ function ArtistsTab({ filter }: { filter: string }) {
 export function LibraryView() {
   const [tab, setTab] = useState<LibraryTab>("playlists");
   const [filter, setFilter] = useState("");
+  const [sortSlot, setSortSlot] = useState<HTMLElement | null>(null);
 
   return (
     <div className="p-6">
@@ -337,6 +356,7 @@ export function LibraryView() {
               </button>
             ))}
           </div>
+          <div ref={setSortSlot} className="contents" />
           <input
             type="search"
             value={filter}
@@ -348,9 +368,9 @@ export function LibraryView() {
         </div>
       </header>
 
-      {tab === "playlists" && <PlaylistsTab filter={filter} />}
-      {tab === "albums" && <AlbumsTab filter={filter} />}
-      {tab === "artists" && <ArtistsTab filter={filter} />}
+      {tab === "playlists" && <PlaylistsTab filter={filter} sortSlot={sortSlot} />}
+      {tab === "albums" && <AlbumsTab filter={filter} sortSlot={sortSlot} />}
+      {tab === "artists" && <ArtistsTab filter={filter} sortSlot={sortSlot} />}
     </div>
   );
 }

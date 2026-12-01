@@ -37,6 +37,15 @@ const SHUFFLE_LABELS: Record<(typeof SHUFFLE_KINDS)[number], string> = {
   random: "Random",
 };
 
+const CLOSE_ACTIONS = ["quit", "tray"] as const;
+type CloseAction = (typeof CLOSE_ACTIONS)[number];
+const CLOSE_ACTION_LABELS: Record<CloseAction, string> = {
+  quit: "Quit Waves",
+  tray: "Keep playing in the tray",
+};
+const isCloseAction = (value: unknown): value is CloseAction =>
+  CLOSE_ACTIONS.includes(value as CloseAction);
+
 // A row of mutually exclusive choices (theme, shuffle kind...).
 export function ChoiceGroup<Choice extends string>({
   label,
@@ -114,6 +123,7 @@ export function SettingsView() {
   const handleLogout = useLogout();
   const theme = readChoicePreference(values, PREFERENCE_KEYS.theme, isThemeChoice, "system");
   const smartShuffle = readBooleanPreference(values, PREFERENCE_KEYS.smartShuffle, true);
+  const closeAction = readChoicePreference(values, PREFERENCE_KEYS.windowCloseAction, isCloseAction, "quit");
   const favoritesLimit = readNumberPreference(
     values,
     PREFERENCE_KEYS.favoritesLimit,
@@ -150,6 +160,19 @@ export function SettingsView() {
             value={theme}
             labels={THEME_LABELS}
             onChange={(choice) => setPreference(PREFERENCE_KEYS.theme, choice)}
+          />
+        </SettingsSection>
+
+        <SettingsSection
+          title="Closing the window"
+          description="In the tray, the music and the phone remote keep going with the window hidden. The tray icon opens Waves again or quits it."
+        >
+          <ChoiceGroup
+            label="When the window is closed"
+            choices={CLOSE_ACTIONS}
+            value={closeAction}
+            labels={CLOSE_ACTION_LABELS}
+            onChange={(choice) => setPreference(PREFERENCE_KEYS.windowCloseAction, choice)}
           />
         </SettingsSection>
 

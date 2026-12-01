@@ -127,6 +127,21 @@ export function requireResourceIdList(
   return value.map((id) => requireResourceId(id, label));
 }
 
+// Rows to remove from a playlist: a track id, with TIDAL's row id when known.
+export function requirePlaylistItemsToRemove(value: unknown): Array<{ trackId: string; itemId: string | null }> {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_TRACK_IDS_PER_CALL) {
+    throw invalidArgument("playlist items");
+  }
+  return value.map((item) => {
+    if (typeof item !== "object" || item === null) throw invalidArgument("playlist items");
+    const { trackId, itemId } = item as Record<string, unknown>;
+    return {
+      trackId: requireResourceId(trackId, "track id"),
+      itemId: itemId === null || itemId === undefined ? null : requireResourceId(itemId, "playlist item id"),
+    };
+  });
+}
+
 export type OAuthRedirectResult =
   | { code: string; state: string | null }
   | { error: string };

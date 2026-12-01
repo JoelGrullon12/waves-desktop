@@ -9,6 +9,7 @@ import {
   requireCollectionName,
   requireMixRelationship,
   requireResourceId,
+  requirePlaylistItemsToRemove,
   requireResourceIdList,
   requireSearchQuery,
   parseTursoConfig,
@@ -315,5 +316,28 @@ describe("resolveOAuthRedirect", () => {
     "not a url",
   ])("refuses %s", (value) => {
     expect(() => resolveOAuthRedirect(value)).toThrow(/TIDAL_REDIRECT_URI/);
+  });
+});
+
+describe("requirePlaylistItemsToRemove", () => {
+  it("accepts track ids with or without their row id", () => {
+    expect(
+      requirePlaylistItemsToRemove([
+        { trackId: "1", itemId: "ffdbf554-c7b4-4f23-9c6d-819654e91311" },
+        { trackId: "2", itemId: null },
+        { trackId: "3" },
+      ]),
+    ).toEqual([
+      { trackId: "1", itemId: "ffdbf554-c7b4-4f23-9c6d-819654e91311" },
+      { trackId: "2", itemId: null },
+      { trackId: "3", itemId: null },
+    ]);
+  });
+
+  it("refuses empty lists, bad ids and other shapes", () => {
+    expect(() => requirePlaylistItemsToRemove([])).toThrow();
+    expect(() => requirePlaylistItemsToRemove(["1"])).toThrow();
+    expect(() => requirePlaylistItemsToRemove([{ trackId: "../x" }])).toThrow();
+    expect(() => requirePlaylistItemsToRemove([{ trackId: "1", itemId: "a/b" }])).toThrow();
   });
 });

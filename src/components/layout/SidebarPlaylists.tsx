@@ -70,6 +70,8 @@ export function SidebarPlaylists({ isRail }: { isRail: boolean }) {
           </p>
         )}
         {playlists.map((playlist) => {
+          // The rail is too narrow for the larger covers of the full sidebar.
+          const coverSize = isRail ? "size-7" : "size-9 max-lg:size-7";
           const cover = playlist.cover ? artworkUrl(playlist.cover, 160) : undefined;
           return (
             <NavLink
@@ -89,9 +91,9 @@ export function SidebarPlaylists({ isRail }: { isRail: boolean }) {
               }
             >
               {cover ? (
-                <img src={cover} alt="" className="size-7 shrink-0 rounded object-cover" loading="lazy" />
+                <img src={cover} alt="" className={cn("shrink-0 rounded object-cover", coverSize)} loading="lazy" />
               ) : (
-                <span className="flex size-7 shrink-0 items-center justify-center rounded bg-muted">
+                <span className={cn("flex shrink-0 items-center justify-center rounded bg-muted", coverSize)}>
                   <ListMusic className="size-3.5 text-muted-foreground" aria-hidden />
                 </span>
               )}

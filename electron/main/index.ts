@@ -1,6 +1,13 @@
-import { app, BrowserWindow, components } from "electron";
+import { app, BrowserWindow, components, Menu } from "electron";
 import path from "node:path";
 import { dataDirectory, registerAppDataHandlers } from "./appDataLocation";
+import {
+  attachMainWindow,
+  registerWindowHandlers,
+  showMainWindow,
+  windowBackgroundColor,
+  windowIcon,
+} from "./appWindow";
 import { SECRETS_FILE } from "./appSecrets";
 import { getAppUpdateService, registerUpdaterHandlers, UPDATER_STATUS_CHANNEL } from "./appUpdater";
 import { registerAuthHandlers } from "./auth";
@@ -41,6 +48,15 @@ if (debugUserDataDirectory && path.isAbsolute(debugUserDataDirectory)) {
   app.setPath("userData", debugUserDataDirectory);
 }
 
+// One copy per profile: a second launch (e.g. from the menu while Waves sits
+// in the tray) brings the running window forward instead of opening another
+// app on the same database and TIDAL session.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  process.exit(0);
+}
+app.on("second-instance", showMainWindow);
+
 startFileLog(dataDirectory());
 console.info(
   `waves: starting ${app.getVersion()} on ${process.platform} ${process.arch} ` +
@@ -80,6 +96,12 @@ async function createWindow(): Promise<void> {
     title: "Waves",
     width: 1280,
     height: 800,
+    minWidth: 720,
+    minHeight: 480,
+    // The page draws its own title bar (logo, minimize, maximize, close).
+    frame: false,
+    icon: windowIcon(),
+    backgroundColor: windowBackgroundColor(),
     webPreferences: {
       preload: path.join(import.meta.dirname, "../preload/contextBridge.mjs"),
       contextIsolation: true,
@@ -88,8 +110,12 @@ async function createWindow(): Promise<void> {
       // stays on, so the renderer still only talks to the main process through
       // the typed window.api bridge.
       sandbox: false,
+      // Hidden in the tray, the page still runs the queue and the remote.
+      backgroundThrottling: false,
     },
   });
+  attachMainWindow(mainWindow);
+  if (!app.isPackaged) addDevelopmentShortcuts(mainWindow);
 
   const developmentRenderUrl = process.env["ELECTRON_RENDERER_URL"];
   watchWindowHealth(mainWindow);
@@ -140,6 +166,22 @@ async function createWindow(): Promise<void> {
   } else {
     await mainWindow.loadFile(path.join(import.meta.dirname, "../renderer/index.html"));
   }
+}
+
+// Without the system menu the usual developer keys are gone; development
+// builds get them back (DevTools and reload).
+function addDevelopmentShortcuts(mainWindow: BrowserWindow): void {
+  mainWindow.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown") return;
+    const key = input.key.toLowerCase();
+    if (input.key === "F12" || (input.control && input.shift && key === "i")) {
+      mainWindow.webContents.toggleDevTools();
+      event.preventDefault();
+    } else if (input.control && !input.shift && key === "r") {
+      mainWindow.webContents.reload();
+      event.preventDefault();
+    }
+  });
 }
 
 let isQuitting = false;
@@ -229,7 +271,11 @@ app.whenReady().then(async () => {
   // unpack it now so the next launch has DRM (Chromium already scanned for it).
   logWidevineInstall(installWidevineFromCache());
 
+  // The window draws its own title bar; the default File/Edit/View menu would
+  // only add a white bar above it.
+  Menu.setApplicationMenu(null);
   configureTrustedRenderer(process.env["ELECTRON_RENDERER_URL"]);
+  registerWindowHandlers();
   registerCredentialHandlers();
   registerAuthHandlers();
   registerCatalogHandlers();

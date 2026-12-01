@@ -15,7 +15,7 @@ import type { AlbumPage, ArtistCard, MediaSummary } from "@/types/media";
 import type { TrackPage } from "@/types/track";
 
 const TOP_TRACKS_COLLAPSED = 5;
-const QUERY_OPTIONS = { staleTime: 10 * 60 * 1000, gcTime: 30 * 60 * 1000 } as const;
+const QUERY_OPTIONS = { staleTime: 10 * 60 * 1000 } as const;
 
 export function ArtistView() {
   const { artistId = "" } = useParams();
@@ -92,7 +92,7 @@ export function ArtistView() {
           <ZoomableImage
             src={picture}
             alt="Artist picture"
-            className="h-36 w-36 rounded-full object-cover"
+            className="size-43 rounded-full object-cover"
             buttonClassName="rounded-full"
           />
         ) : (

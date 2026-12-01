@@ -7,6 +7,13 @@ import {
 } from "./remoteProtocol";
 
 describe("parseRemoteCommand", () => {
+  it("accepts shuffle, repeat and like", () => {
+    expect(parseRemoteCommand(JSON.stringify({ type: "toggle_shuffle" }))).toEqual({ type: "toggle_shuffle" });
+    expect(parseRemoteCommand(JSON.stringify({ type: "cycle_repeat" }))).toEqual({ type: "cycle_repeat" });
+    expect(parseRemoteCommand(JSON.stringify({ type: "set_like", value: true }))).toEqual({ type: "set_like", value: true });
+    expect(parseRemoteCommand(JSON.stringify({ type: "set_like", value: "yes" }))).toBeNull();
+  });
+
   it("accepts the transport commands", () => {
     for (const type of ["play", "pause", "next", "previous"]) {
       expect(parseRemoteCommand(JSON.stringify({ type }))).toEqual({ type });
@@ -59,6 +66,13 @@ describe("sanitizeRemoteState", () => {
       positionSeconds: 12.5,
       durationSeconds: 200,
       volume: 80,
+      shuffleEnabled: true,
+      repeatMode: "one-once",
+      isLiked: true,
+      isExplicit: true,
+      playCount: 7,
+      playlists: ["Road trip"],
+      credits: [{ role: "Producer", names: ["Someone"] }],
       accessToken: "secret",
     });
     expect(state).toEqual({
@@ -71,7 +85,27 @@ describe("sanitizeRemoteState", () => {
       positionSeconds: 12.5,
       durationSeconds: 200,
       volume: 80,
+      shuffleEnabled: true,
+      repeatMode: "one-once",
+      isLiked: true,
+      isExplicit: true,
+      playCount: 7,
+      playlists: ["Road trip"],
+      credits: [{ role: "Producer", names: ["Someone"] }],
     });
+  });
+
+  it("bounds the lists and drops malformed entries", () => {
+    const state = sanitizeRemoteState({
+      repeatMode: "forever",
+      playCount: -1,
+      playlists: [...Array.from({ length: 40 }, (_, index) => `List ${index}`), 5],
+      credits: [{ role: "Mixer", names: [] }, { role: 3, names: ["x"] }, "bad", { role: "Writer", names: ["A", 2] }],
+    });
+    expect(state.repeatMode).toBe("off");
+    expect(state.playCount).toBeNull();
+    expect(state.playlists).toHaveLength(30);
+    expect(state.credits).toEqual([{ role: "Writer", names: ["A"] }]);
   });
 
   it("drops anything unexpected", () => {

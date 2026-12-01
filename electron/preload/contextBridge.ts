@@ -66,6 +66,8 @@ contextBridge.exposeInMainWorld("api", {
     ipcRenderer.invoke("catalog:remove-tracks-from-likes", trackIds),
   addTracksToPlaylist: (playlistId: string, trackIds: string[]) =>
     ipcRenderer.invoke("catalog:add-tracks-to-playlist", playlistId, trackIds),
+  removeTracksFromPlaylist: (playlistId: string, items: Array<{ trackId: string; itemId: string | null }>) =>
+    ipcRenderer.invoke("catalog:remove-tracks-from-playlist", playlistId, items),
   createPlaylist: (name: string) => ipcRenderer.invoke("catalog:create-playlist", name),
   deletePlaylist: (playlistId: string) => ipcRenderer.invoke("catalog:delete-playlist", playlistId),
 
@@ -158,6 +160,21 @@ contextBridge.exposeInMainWorld("api", {
     const forward = (_event: IpcRendererEvent, command: unknown) => listener(command);
     ipcRenderer.on("player:media-key", forward);
     return () => ipcRenderer.removeListener("player:media-key", forward);
+  },
+
+  windowMinimize: () => ipcRenderer.invoke("window:minimize"),
+  windowToggleMaximize: () => ipcRenderer.invoke("window:toggle-maximize"),
+  windowClose: () => ipcRenderer.invoke("window:close"),
+  windowIsMaximized: () => ipcRenderer.invoke("window:is-maximized"),
+  onWindowMaximizedChange: (listener: (isMaximized: unknown) => void) => {
+    const forward = (_event: IpcRendererEvent, isMaximized: unknown) => listener(isMaximized);
+    ipcRenderer.on("window:maximized-changed", forward);
+    return () => ipcRenderer.removeListener("window:maximized-changed", forward);
+  },
+  onTrayCommand: (listener: (command: unknown) => void) => {
+    const forward = (_event: IpcRendererEvent, command: unknown) => listener(command);
+    ipcRenderer.on("window:tray-command", forward);
+    return () => ipcRenderer.removeListener("window:tray-command", forward);
   },
 
   webLogin: () => ipcRenderer.invoke("web-auth:login"),

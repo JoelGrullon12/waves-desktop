@@ -1,18 +1,23 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Music, Pencil, Play, Search, Shuffle, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useParams } from "react-router";
 import { AlbumCredits } from "@/components/media/AlbumCredits";
+import { ContentBadges } from "@/components/media/ContentBadges";
 import { PlaylistEditDialog } from "@/components/media/PlaylistEditDialog";
 import { ZoomableImage } from "@/components/media/ZoomableImage";
 import { TrackList } from "@/components/tracks/TrackList";
 import { Button } from "@/components/ui/button";
 import { useTrackCollection } from "@/hooks/useTrackCollection";
+import { useTrackSort } from "@/hooks/useTrackSort";
 import { formatTotalDuration } from "@/lib/format";
 import { filterTracks } from "@/lib/textSearch";
+import { PLAYLIST_DEFAULT_SORT, type TrackSort } from "@/lib/trackSort";
 import { artworkUrl } from "@/lib/tidalImage";
 import { tidalCatalogService } from "@/services/tidalCatalogService";
+import { usePlayerStore } from "@/store/playerStore";
 import type { PlaybackSource } from "@/store/queueStore";
+import type { Track } from "@/types/track";
 import type {
   AlbumDetail,
   MediaType,
@@ -32,6 +37,7 @@ interface DetailHeader {
   cover?: string | null;
   subtitle: string;
   description?: string | null;
+  isExplicit?: boolean;
 }
 
 function subtitleParts(parts: Array<string | null | undefined>): string {
@@ -66,7 +72,6 @@ export function MediaDetailView({ type, idParamName, mixTypeParamName }: MediaDe
     },
     enabled,
     staleTime: 5 * 60 * 1000,
-    gcTime: 30 * 60 * 1000,
   });
 
   const location = useLocation();
@@ -76,6 +81,18 @@ export function MediaDetailView({ type, idParamName, mixTypeParamName }: MediaDe
     sourceTitle: metadataQuery.data?.title ?? null,
     sourcePath: location.pathname,
   };
+
+  // Every list sorts from its header. A playlist remembers its order; an
+  // album or mix goes back to TIDAL's order on the next visit.
+  const isPlaylist = type === "playlist";
+  const storedSort = useTrackSort(`p${id ?? ""}`, PLAYLIST_DEFAULT_SORT);
+  const [visitSort, setVisitSort] = useState<TrackSort>(PLAYLIST_DEFAULT_SORT);
+  const [sortedListId, setSortedListId] = useState(id);
+  if (sortedListId !== id) {
+    setSortedListId(id);
+    setVisitSort(PLAYLIST_DEFAULT_SORT);
+  }
+  const trackSort = isPlaylist ? storedSort : { sort: visitSort, setSort: setVisitSort };
 
   // Album / playlist / mix items paginate server-side; the shared collection hook
   // walks every page in the background, enriches nothing (the items endpoint
@@ -91,6 +108,9 @@ export function MediaDetailView({ type, idParamName, mixTypeParamName }: MediaDe
       if (!mixType) return { success: false, error: "Missing mix type." };
       return tidalCatalogService.getMixTracksPage(mixType, id, cursor);
     },
+    sort: trackSort.sort,
+    // Plays are shown for playlists, which Waves keeps track of.
+    withPlayCounts: isPlaylist,
   });
 
   const header = useMemo((): DetailHeader | null => {
@@ -102,6 +122,7 @@ export function MediaDetailView({ type, idParamName, mixTypeParamName }: MediaDe
       return {
         kind: "Album",
         title: album.title,
+        isExplicit: album.isExplicit,
         cover: album.cover,
         subtitle: subtitleParts([
           artists,
@@ -141,8 +162,38 @@ export function MediaDetailView({ type, idParamName, mixTypeParamName }: MediaDe
   const playlistDetail = type === "playlist" ? (metadataQuery.data as PlaylistDetail | undefined) : undefined;
   const isOwnPlaylist = playlistDetail?.playlistType === "USER";
 
+  const queryClient = useQueryClient();
+  const showNotice = usePlayerStore((state) => state.showNotice);
+  // Rows removed from a playlist the user owns (right-click a row or a selection).
+  const removeFromPlaylist = async (tracks: Track[]) => {
+    if (!id) return;
+    const result = await tidalCatalogService.removeTracksFromPlaylist(id, tracks);
+    if (!result.success) {
+      showNotice(`Could not remove from the playlist: ${result.error}`);
+      return;
+    }
+    showNotice(tracks.length === 1 ? `Removed "${tracks[0].title}" from this playlist` : `Removed ${tracks.length} songs from this playlist`);
+    void queryClient.invalidateQueries({ queryKey: ["media-tracks", "playlist", "", id] });
+    void queryClient.invalidateQueries({ queryKey: ["media-detail", "playlist", "", id] });
+    void queryClient.invalidateQueries({ queryKey: ["user-playlists"] });
+    void queryClient.invalidateQueries({ queryKey: ["cache-memberships"] });
+  };
+  const playlistRowActions = isPlaylist
+    ? {
+        fromPlaylistId: id,
+        onRemoveFromPlaylist: isOwnPlaylist ? (tracks: Track[]) => void removeFromPlaylist(tracks) : undefined,
+      }
+    : {};
+  const sortableList = {
+    sort: trackSort.sort,
+    defaultSort: PLAYLIST_DEFAULT_SORT,
+    onSortChange: trackSort.setSort,
+    playCountByTrackId: collection.playCounts,
+  };
+
   // Search inside this list. It covers the tracks loaded so far (all of them
-  // once the background walk ends) and playing a match queues the matches.
+  // once the background walk ends). Playing a match queues the whole list from
+  // that track, as the user expects from a playlist.
   const [filterText, setFilterText] = useState("");
   useEffect(() => setFilterText(""), [id]);
   const isFiltering = filterText.trim() !== "";
@@ -161,10 +212,10 @@ export function MediaDetailView({ type, idParamName, mixTypeParamName }: MediaDe
           <ZoomableImage
             src={cover}
             alt={`${header?.title ?? "Media"} artwork`}
-            className="h-36 w-36 rounded-lg object-cover"
+            className="size-43 rounded-lg object-cover"
           />
         ) : (
-          <div className="flex h-36 w-36 shrink-0 items-center justify-center rounded-lg bg-muted">
+          <div className="flex size-43 shrink-0 items-center justify-center rounded-lg bg-muted">
             <Music className="size-8 text-muted-foreground" aria-hidden />
           </div>
         )}
@@ -174,6 +225,7 @@ export function MediaDetailView({ type, idParamName, mixTypeParamName }: MediaDe
           </p>
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="truncate text-2xl font-bold">{header?.title ?? "—"}</h1>
+            <ContentBadges isExplicit={header?.isExplicit} />
             {isOwnPlaylist && (
               <button
                 type="button"
@@ -252,31 +304,33 @@ export function MediaDetailView({ type, idParamName, mixTypeParamName }: MediaDe
 
       {collection.displayTracks.length > 0 && (
         <div className="flex flex-col">
-          <div className="relative mb-3 max-w-sm">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <input
-              type="search"
-              value={filterText}
-              onChange={(event) => setFilterText(event.target.value)}
-              onKeyDown={(event) => event.key === "Escape" && setFilterText("")}
-              placeholder={`Search in this ${header?.kind.toLowerCase() ?? "list"}`}
-              aria-label="Search in this list"
-              data-testid="list-filter"
-              className="h-9 w-full rounded-md border border-input bg-background pr-8 pl-8 text-sm outline-none focus-visible:border-ring [&::-webkit-search-cancel-button]:hidden"
-            />
-            {isFiltering && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-                onClick={() => setFilterText("")}
-              >
-                <X className="size-3.5" aria-hidden />
-              </button>
-            )}
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <div className="relative w-full max-w-sm">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <input
+                type="search"
+                value={filterText}
+                onChange={(event) => setFilterText(event.target.value)}
+                onKeyDown={(event) => event.key === "Escape" && setFilterText("")}
+                placeholder={`Search in this ${header?.kind.toLowerCase() ?? "list"}`}
+                aria-label="Search in this list"
+                data-testid="list-filter"
+                className="h-9 w-full rounded-md border border-input bg-background pr-8 pl-8 text-sm outline-none focus-visible:border-ring [&::-webkit-search-cancel-button]:hidden"
+              />
+              {isFiltering && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  onClick={() => setFilterText("")}
+                >
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              )}
+            </div>
           </div>
           {isFiltering ? (
             <>
@@ -284,13 +338,21 @@ export function MediaDetailView({ type, idParamName, mixTypeParamName }: MediaDe
                 {filteredTracks.length === 1 ? "1 match" : `${filteredTracks.length} matches`}
                 {collection.isComplete ? "" : " so far (still loading the list)"}
               </p>
-              <TrackList tracks={filteredTracks} source={source} />
+              <TrackList
+                tracks={filteredTracks}
+                onPlayTrack={(track) => void collection.playFromTrack(track)}
+                source={source}
+                {...playlistRowActions}
+                {...sortableList}
+              />
             </>
           ) : (
             <TrackList
               tracks={collection.visibleTracks}
-              queueTracks={collection.displayTracks}
+              onPlayTrack={(track) => void collection.playFromTrack(track)}
               source={source}
+              {...playlistRowActions}
+              {...sortableList}
             />
           )}
 

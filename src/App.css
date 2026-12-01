@@ -135,3 +135,111 @@
     display: none;
   }
 }
+
+/* Thin scrollbars that follow the theme (queue, lyrics, lists...): no arrow
+   buttons, no track, and a thumb that only darkens on hover. The ::-webkit
+   pseudo-elements are used (not scrollbar-width/-color) because Chromium keeps
+   its arrow buttons with the standard properties. */
+@layer base {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background-clip: padding-box;
+    background-color: color-mix(in oklch, var(--muted-foreground) 35%, transparent);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in oklch, var(--muted-foreground) 65%, transparent);
+  }
+}
+
+/* Seek and volume bars: the elapsed part is filled (from --range-fill) and the
+   knob only shows while the bar is hovered, focused or dragged. */
+@utility range-slider {
+  --range-rest: color-mix(in oklch, var(--muted-foreground) 30%, transparent);
+  appearance: none;
+  height: 0.25rem;
+  border-radius: 9999px;
+  cursor: pointer;
+  background: linear-gradient(
+    to right,
+    var(--foreground) var(--range-fill, 0%),
+    var(--range-rest) var(--range-fill, 0%)
+  );
+  &:hover,
+  &:focus-visible,
+  &:active {
+    background: linear-gradient(
+      to right,
+      var(--primary) var(--range-fill, 0%),
+      var(--range-rest) var(--range-fill, 0%)
+    );
+  }
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 9999px;
+    background: var(--foreground);
+    opacity: 0;
+    transition: opacity 120ms;
+  }
+  &:hover::-webkit-slider-thumb,
+  &:focus-visible::-webkit-slider-thumb,
+  &:active::-webkit-slider-thumb {
+    opacity: 1;
+  }
+  &:disabled::-webkit-slider-thumb {
+    opacity: 0;
+  }
+}
+
+/* Side panels. The queue's column grows from nothing so the page beside it
+   narrows smoothly; "Now playing" rises and sinks. 250 ms = PANEL_ANIMATION_MS. */
+@keyframes queue-in {
+  from { width: 0; }
+  to { width: 20rem; }
+}
+@keyframes queue-out {
+  from { width: 20rem; }
+  to { width: 0; }
+}
+@keyframes now-playing-in {
+  from { transform: translateY(12%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes now-playing-out {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(12%); opacity: 0; }
+}
+@utility animate-queue-in {
+  animation: queue-in 250ms ease-out both;
+}
+@utility animate-queue-out {
+  animation: queue-out 250ms ease-in both;
+}
+@utility animate-now-playing-in {
+  animation: now-playing-in 250ms ease-out both;
+}
+@utility animate-now-playing-out {
+  animation: now-playing-out 250ms ease-in both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-queue-in, .animate-queue-out, .animate-now-playing-in, .animate-now-playing-out {
+    animation-duration: 1ms;
+  }
+}

@@ -192,6 +192,18 @@ export class TidalCatalogService {
     }
   }
 
+  // Tracks that carry their playlist row id lose that row; the others lose
+  // every row they have in the playlist.
+  async removeTracksFromPlaylist(playlistId: string, tracks: Track[]): Promise<Result<number>> {
+    try {
+      const items = tracks.map((track) => ({ trackId: track.id, itemId: track.playlistItemId ?? null }));
+      const data = await window.api.removeTracksFromPlaylist(playlistId, items);
+      return { success: true, data };
+    } catch (error) {
+      return { success: false, error: readableError(error) };
+    }
+  }
+
   async createPlaylist(name: string): Promise<Result<PlaylistSummary>> {
     try {
       const data = await window.api.createPlaylist(name);

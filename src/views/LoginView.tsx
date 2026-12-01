@@ -8,7 +8,7 @@ export function LoginView() {
   const { loggingIn, loginError, signIn, isWebSessionConnected } = useSessionStore();
 
   return (
-    <main className="flex h-screen flex-col items-center justify-center gap-6 bg-background px-4">
+    <main className="flex h-full flex-col items-center justify-center gap-6 bg-background px-4">
       <h1 className="text-3xl font-bold text-foreground">Waves Desktop</h1>
       <p className="max-w-md text-center text-muted-foreground">
         Sign in with your TIDAL account to start listening. A TIDAL window opens; once you are

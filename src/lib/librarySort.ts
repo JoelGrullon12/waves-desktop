@@ -31,18 +31,18 @@ export function isSortKeyOf<Key extends string>(labels: Record<Key, string>) {
 // The direction each key starts with: newest / biggest first for dates and
 // sizes, A to Z for text.
 export function startsDescending(key: string): boolean {
-  return key === "added" || key === "modified" || key === "tracks" || key === "released";
+  return key === "added" || key === "modified" || key === "tracks" || key === "released" || key === "plays";
 }
 
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
-function compareText(left: string, right: string): number {
+export function compareText(left: string, right: string): number {
   return collator.compare(left, right);
 }
 
 // Sorts a copy. `ascendingValue` gives the value compared in ascending order;
 // items whose value ties keep the order TIDAL returned them in.
-function sortedBy<Item>(
+export function sortedBy<Item>(
   items: Item[],
   compareAscending: (left: Item, right: Item) => number,
   descending: boolean,

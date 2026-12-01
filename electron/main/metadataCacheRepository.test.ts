@@ -24,6 +24,34 @@ beforeEach(() => {
 });
 
 describe("MetadataCacheRepository", () => {
+  it("keeps playlist row ids per row, not on the shared track", () => {
+    const a = track("a", "Alpha");
+    cache.replaceCollection("p1", "playlist", "One", [{ ...a, playlistItemId: "row-1" }]);
+    cache.replaceCollection("p2", "playlist", "Two", [{ ...a, playlistItemId: "row-2" }, { ...a, playlistItemId: "row-3" }]);
+    expect(cache.collectionTracks("p1")?.map((item) => item.playlistItemId)).toEqual(["row-1"]);
+    expect(cache.playlistItemIds("p2", ["a"])).toEqual(new Map([["a", ["row-2", "row-3"]]]));
+    expect(cache.tracksByIds(["a"]).get("a")?.playlistItemId).toBeUndefined();
+  });
+
+  it("does not answer row ids it does not know", () => {
+    cache.replaceCollection("p1", "playlist", "Old copy", [track("a", "Alpha")]);
+    expect(cache.playlistItemIds("p1", ["a"])).toBeNull();
+    expect(cache.playlistItemIds("missing", ["a"])).toBeNull();
+  });
+
+  it("removes playlist rows by id and keeps the others in order", () => {
+    const a = track("a", "Alpha");
+    const b = track("b", "Beta");
+    cache.replaceCollection("p1", "playlist", "Mix", [
+      { ...a, playlistItemId: "row-1" },
+      { ...b, playlistItemId: "row-2" },
+      { ...a, playlistItemId: "row-3" },
+    ]);
+    cache.removePlaylistItems("p1", ["row-1"]);
+    expect(cache.collectionTracks("p1")?.map((item) => item.playlistItemId)).toEqual(["row-2", "row-3"]);
+    expect(cache.collectionTitle("p1")).toBe("Mix");
+  });
+
   it("tells an uncached collection apart from an empty one", () => {
     expect(cache.collectionTracks("p1")).toBeNull();
     cache.replaceCollection("p1", "playlist", "Empty", []);

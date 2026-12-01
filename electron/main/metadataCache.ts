@@ -228,6 +228,10 @@ export class MetadataCache {
     return this.repository.search(query, MAX_SEARCH_RESULTS);
   }
 
+  playlistItemIds(playlistId: string, trackIds: string[]): Map<string, string[]> | null {
+    return this.repository.playlistItemIds(playlistId, trackIds);
+  }
+
   memberships(trackIds: string[]): Record<string, TrackCollectionMembership> {
     const playlists = this.repository.playlistsContaining(trackIds);
     return Object.fromEntries(
@@ -248,6 +252,15 @@ export class MetadataCache {
         this.repository.renameCollection(change.playlistId, change.title);
       } else if (change.type === "playlist-created") {
         this.repository.replaceCollection(change.playlistId, "playlist", change.title, []);
+      } else if (change.type === "playlist-items-removed") {
+        if (change.remainingTracks) {
+          const title = this.repository.collectionTitle(change.playlistId);
+          if (title !== null) {
+            this.repository.replaceCollection(change.playlistId, "playlist", title, change.remainingTracks);
+          }
+        } else {
+          this.repository.removePlaylistItems(change.playlistId, change.itemIds);
+        }
       } else {
         const tracks = orderLike(change.trackIds, await getTracksByIds(change.trackIds));
         if (change.type === "likes-added") {
@@ -332,6 +345,8 @@ export function registerMetadataCacheHandlers(): void {
     cachedTrackIds: (collectionId) => cache.cachedTrackIds(collectionId),
     knownTracks: (trackIds) => cache.knownTracks(trackIds),
     onChange: (change) => void cache.applyChange(change),
+    cachedPlaylistItemIds: (playlistId, trackIds) =>
+      cache.isEnabled() ? cache.playlistItemIds(playlistId, trackIds) : null,
   });
   handleTrusted("cache:get-status", () => cache.status());
   handleTrusted("cache:set-enabled", (_event, isEnabled) =>

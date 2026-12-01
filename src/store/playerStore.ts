@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { errorMessage, logToTerminal } from "@/lib/logger";
+import { CLOSED_PANELS, withNowPlaying, withQueue } from "@/lib/panelState";
 import { canSkipAnother, isPlayInterruption, isSkippableError } from "@/lib/playbackErrors";
 import { PlayCounter } from "@/lib/playCounter";
 import {
@@ -64,6 +65,8 @@ interface PlayerStore {
   isQueueOpen: boolean;
   // The full-screen "Now playing" panel (opened from the player bar).
   isNowPlayingOpen: boolean;
+  // The queue came along with "Now playing" and leaves with it (see panelState).
+  queueOpenedWithNowPlaying: boolean;
   init: () => void;
   playQueue: (
     tracks: Track[],
@@ -434,8 +437,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     volumeBeforeMute: DEFAULT_VOLUME,
     error: null,
     notice: null,
-    isQueueOpen: false,
-    isNowPlayingOpen: false,
+    ...CLOSED_PANELS,
 
     init: () => {
       if (get().isInitialized) return;
@@ -469,8 +471,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         playIndex = 0;
       }
       useQueueStore.getState().setQueue(playOrder, playIndex, source, tracks);
-      // The queue stays beside the "Now playing" panel.
-      set({ isQueueOpen: get().isNowPlayingOpen });
       await startAt(playIndex);
     },
 
@@ -628,13 +628,11 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         duration: 0,
         audioFormat: null,
         error: null,
-        isQueueOpen: false,
-        isNowPlayingOpen: false,
+        ...CLOSED_PANELS,
       });
     },
 
-    setQueueOpen: (open) => set({ isQueueOpen: open }),
-    // Opening it also opens the queue beside it.
-    setNowPlayingOpen: (open) => set(open ? { isNowPlayingOpen: true, isQueueOpen: true } : { isNowPlayingOpen: false }),
+    setQueueOpen: (open) => set((state) => withQueue(state, open)),
+    setNowPlayingOpen: (open) => set((state) => withNowPlaying(state, open)),
   };
 });

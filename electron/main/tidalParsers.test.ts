@@ -111,7 +111,19 @@ describe("trackFromV2Resource", () => {
       album: { id: "al1", title: "Album One", cover: "https://cdn.test/320.jpg" },
       audioQuality: "LOSSLESS",
       isPlayable: true,
+      isExplicit: false,
+      isAiGenerated: false,
     });
+  });
+
+  it("reads the explicit and AI flags only when TIDAL sets them", () => {
+    const flagged: ResourceObject = {
+      ...trackResource("t3", "Loud"),
+      attributes: { title: "Loud", explicit: true, ai: true },
+    };
+    expect(trackFromV2Resource(flagged, byId, null, null)).toMatchObject({ isExplicit: true, isAiGenerated: true });
+    const unsure: ResourceObject = { ...trackResource("t4", "Odd"), attributes: { explicit: "yes" } };
+    expect(trackFromV2Resource(unsure, byId, null, null)).toMatchObject({ isExplicit: false, isAiGenerated: false });
   });
 
   it("degrades gracefully when related resources are missing", () => {
@@ -127,6 +139,8 @@ describe("trackFromV2Resource", () => {
       album: null,
       audioQuality: null,
       isPlayable: true,
+      isExplicit: false,
+      isAiGenerated: false,
     });
   });
 });
@@ -173,6 +187,21 @@ describe("tracksFromItems", () => {
     expect(tracks.map((track) => track.id)).toEqual(["t2", "t1"]);
     expect(tracks[0]).toMatchObject({ trackNumber: 2, volumeNumber: 1 });
     expect(tracks[1]).toMatchObject({ trackNumber: null, volumeNumber: null });
+  });
+
+  it("keeps a playlist row's own id, which removing that row needs", () => {
+    const document = {
+      data: [
+        { id: "t1", type: "tracks", meta: { itemId: "row-1" } },
+        { id: "t1", type: "tracks", meta: { itemId: "row-2" } },
+        { id: "t2", type: "tracks" },
+      ],
+      included: [...included, trackResource("t1", "First"), trackResource("t2", "Second")],
+    };
+
+    const tracks = tracksFromItems(document);
+
+    expect(tracks.map((track) => track.playlistItemId)).toEqual(["row-1", "row-2", undefined]);
   });
 });
 

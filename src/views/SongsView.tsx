@@ -2,7 +2,9 @@ import { Loader2, Play, Shuffle } from "lucide-react";
 import { TrackList } from "@/components/tracks/TrackList";
 import { Button } from "@/components/ui/button";
 import { useTrackCollection } from "@/hooks/useTrackCollection";
+import { useTrackSort } from "@/hooks/useTrackSort";
 import { formatTotalDuration } from "@/lib/format";
+import { LIKED_DEFAULT_SORT } from "@/lib/trackSort";
 import { tidalCatalogService } from "@/services/tidalCatalogService";
 import type { PlaybackSource } from "@/store/queueStore";
 
@@ -14,12 +16,15 @@ const SONGS_SOURCE: PlaybackSource = {
 };
 
 export function SongsView() {
+  const { sort, setSort } = useTrackSort("liked", LIKED_DEFAULT_SORT);
   const collection = useTrackCollection({
     queryKey: ["favorite-tracks"],
     source: SONGS_SOURCE,
     // Liked tracks come from a reduced collection that omits album artwork.
     enrich: true,
     fetchPage: (cursor) => tidalCatalogService.getFavoriteTracksPage(cursor),
+    sort,
+    withPlayCounts: true,
   });
 
   const {
@@ -33,6 +38,8 @@ export function SongsView() {
     isPreparing,
     loadError,
     startPlayback,
+    playFromTrack,
+    playCounts,
     loadMoreRef,
   } = collection;
 
@@ -103,8 +110,12 @@ export function SongsView() {
         <div className="flex flex-col">
           <TrackList
             tracks={visibleTracks}
-            queueTracks={displayTracks}
+            onPlayTrack={(track) => void playFromTrack(track)}
             source={SONGS_SOURCE}
+            sort={sort}
+            defaultSort={LIKED_DEFAULT_SORT}
+            onSortChange={setSort}
+            playCountByTrackId={playCounts}
             showLikeButton={false}
           />
 

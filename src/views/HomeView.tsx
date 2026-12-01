@@ -11,46 +11,18 @@ import { albumToMedia, playlistToMedia } from "@/lib/mediaCards";
 import { playMedia } from "@/lib/mediaPlayback";
 import { randomSubset } from "@/lib/random";
 import { tidalCatalogService } from "@/services/tidalCatalogService";
-import type { AlbumSummary, MediaSummary, MixSummary, PlaylistSummary } from "@/types/media";
+import type { AlbumSummary, MediaSummary, PlaylistSummary } from "@/types/media";
 
 const HOME_LIBRARY_CARDS = 10;
-const HOME_RECOMMENDATION_FALLBACK_LIMIT = 10;
 const HOME_QUERY_OPTIONS = {
   staleTime: 5 * 60 * 1000,
-  gcTime: 30 * 60 * 1000,
 } as const;
-// Mixes and recent albums are also kept on disk by the main process for
-// hours; going back to Home within the session should not even ask for them.
+// Recent albums are also kept on disk by the main process for
+// hours, so coming back to Home after its data was let go (see pageMemory.ts)
+// reads the disk, not TIDAL.
 const HOME_SLOW_ROW_OPTIONS = {
   staleTime: 60 * 60 * 1000,
-  gcTime: 6 * 60 * 60 * 1000,
 } as const;
-
-function playlistHasType(playlist: PlaylistSummary, types: string[]): boolean {
-  const playlistType = (playlist.playlistType ?? "").toUpperCase();
-  return types.some((type) => playlistType.includes(type));
-}
-
-function dedupeMedia(cards: MediaSummary[]): MediaSummary[] {
-  const seen = new Set<string>();
-  return cards.filter((card) => {
-    if (seen.has(card.id)) return false;
-    seen.add(card.id);
-    return true;
-  });
-}
-
-function mixToMedia(mix: MixSummary): MediaSummary {
-  return {
-    id: mix.id,
-    type: "mix",
-    mixType: mix.mixType,
-    title: mix.title,
-    subtitle: "TIDAL",
-    cover: mix.cover,
-    numberOfItems: mix.numberOfItems,
-  };
-}
 
 interface HomeSectionProps {
   title: string;
@@ -138,30 +110,10 @@ export function HomeView() {
     ...HOME_QUERY_OPTIONS,
   });
 
-  const discoveryMixesQuery = useQuery({
-    queryKey: ["discovery-mixes"],
-    queryFn: async (): Promise<MixSummary[]> => {
-      const result = await tidalCatalogService.getMixes("discoveryMixes");
-      if (!result.success) throw new Error(result.error);
-      return result.data;
-    },
-    ...HOME_SLOW_ROW_OPTIONS,
-  });
-
   const recentAlbumsQuery = useQuery({
     queryKey: ["recent-albums"],
     queryFn: async (): Promise<AlbumSummary[]> => {
       const result = await tidalCatalogService.getRecentAlbums();
-      if (!result.success) throw new Error(result.error);
-      return result.data;
-    },
-    ...HOME_SLOW_ROW_OPTIONS,
-  });
-
-  const myMixesQuery = useQuery({
-    queryKey: ["my-mixes"],
-    queryFn: async (): Promise<MixSummary[]> => {
-      const result = await tidalCatalogService.getMixes("myMixes");
       if (!result.success) throw new Error(result.error);
       return result.data;
     },
@@ -176,35 +128,6 @@ export function HomeView() {
     () => (recentAlbumsQuery.data ?? []).map(albumToMedia),
     [recentAlbumsQuery.data],
   );
-  // The personalized mix endpoints (userRecommendations) often come back empty,
-  // so the single "TIDAL Mixes" section merges both sources (discovery + my
-  // mixes) and, per empty source, falls back to playlists already loaded from
-  // the user's collection discriminated by playlistType (EDITORIAL / MIX).
-  const discoveryMixes = useMemo(() => discoveryMixesQuery.data ?? [], [discoveryMixesQuery.data]);
-  const myMixes = useMemo(() => myMixesQuery.data ?? [], [myMixesQuery.data]);
-  const recommendationCards = useMemo(() => {
-    const apiCards = dedupeMedia([
-      ...discoveryMixes.map(mixToMedia),
-      ...myMixes.map(mixToMedia),
-    ]);
-    if (apiCards.length > 0) return apiCards;
-    const fallbackCards = dedupeMedia(
-      (playlistsQuery.data ?? [])
-        .filter((playlist) => playlistHasType(playlist, ["EDITORIAL", "MIX"]))
-        .map(playlistToMedia),
-    );
-    return fallbackCards.slice(0, HOME_RECOMMENDATION_FALLBACK_LIMIT);
-  }, [discoveryMixes, myMixes, playlistsQuery.data]);
-
-  const recommendationLoading =
-    discoveryMixesQuery.isLoading ||
-    myMixesQuery.isLoading ||
-    (discoveryMixes.length === 0 && myMixes.length === 0 && playlistsQuery.isLoading);
-  const recommendationError =
-    recommendationCards.length > 0
-      ? null
-      : (discoveryMixesQuery.error ?? myMixesQuery.error ?? playlistsQuery.error)?.message ?? null;
-
   const openMedia = (media: MediaSummary): void => {
     if (media.type === "album") {
       navigate(`/albums/${media.id}`);
@@ -260,28 +183,6 @@ export function HomeView() {
       </HomeSection>
 
       <HomeSection
-        title="TIDAL Mixes"
-        isLoading={recommendationLoading}
-        error={recommendationError}
-        isEmpty={recommendationCards.length === 0}
-        emptyText="No TIDAL recommendations available yet."
-      >
-        <HorizontalScroll title="TIDAL Mixes">
-          {recommendationCards.map((media) => (
-            <MediaCard
-              key={media.id}
-              media={media}
-              onOpen={openMedia}
-              onPlay={(item) => startPlayback(item, false)}
-              onShuffle={(item) => startPlayback(item, true)}
-            />
-          ))}
-        </HorizontalScroll>
-      </HomeSection>
-
-      <MostListened />
-
-      <HomeSection
         title="New Releases"
         isLoading={recentAlbumsQuery.isLoading}
         error={recentAlbumsQuery.error ? recentAlbumsQuery.error.message : null}
@@ -300,6 +201,8 @@ export function HomeView() {
           ))}
         </HorizontalScroll>
       </HomeSection>
+
+      <MostListened />
     </div>
   );
 }

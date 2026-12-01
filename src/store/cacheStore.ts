@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { applyPageMemory } from "@/lib/pageMemory";
 import { queryClient } from "@/lib/queryClient";
 import { LIKED_TRACKS_QUERY_KEY } from "@/store/likedStore";
 import type { MetadataCacheStatus } from "@/types/player";
@@ -25,6 +26,9 @@ export const useCacheStore = create<CacheStore>((set, get) => {
   const accept = (next: MetadataCacheStatus) => {
     const previous = get().status;
     set({ status: next });
+    // How long left pages stay in memory depends on whether the copy can
+    // bring them back without asking TIDAL.
+    applyPageMemory(queryClient, next.isEnabled);
     if (!previous) return;
     const finishedRefresh = previous.isRefreshing && !next.isRefreshing;
     if (finishedRefresh || previous.isEnabled !== next.isEnabled) reloadCachedLists();

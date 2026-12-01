@@ -101,6 +101,12 @@ declare global {
       addTracksToLikes: (trackIds: string[]) => Promise<void>;
       removeTracksFromLikes: (trackIds: string[]) => Promise<void>;
       addTracksToPlaylist: (playlistId: string, trackIds: string[]) => Promise<void>;
+      // A track given without its row id loses every row it has in the playlist.
+      // Resolves to the number of rows removed.
+      removeTracksFromPlaylist: (
+        playlistId: string,
+        items: Array<{ trackId: string; itemId: string | null }>,
+      ) => Promise<number>;
       createPlaylist: (name: string) => Promise<PlaylistSummary>;
       deletePlaylist: (playlistId: string) => Promise<void>;
       // Editing a playlist the user owns. Uploading opens a file picker in the
@@ -169,6 +175,14 @@ declare global {
       onPlayerState: (listener: (snapshot: EngineSnapshot) => void) => () => void;
       // Next / previous media keys, which the page of the engine receives.
       onPlayerMediaKey: (listener: (command: "next" | "previous") => void) => () => void;
+      // The window has no system frame; the page's title bar drives it.
+      windowMinimize: () => Promise<void>;
+      windowToggleMaximize: () => Promise<void>;
+      windowClose: () => Promise<void>;
+      windowIsMaximized: () => Promise<boolean>;
+      onWindowMaximizedChange: (listener: (isMaximized: boolean) => void) => () => void;
+      // Menu of the tray icon (shown while "close to tray" is on).
+      onTrayCommand: (listener: (command: "toggle-play" | "next") => void) => () => void;
       webLogin: () => Promise<{ success: boolean; error?: string }>;
       webLogout: () => Promise<{ success: boolean }>;
       isWebSessionConnected: () => Promise<boolean>;

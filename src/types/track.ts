@@ -19,6 +19,11 @@ export interface Track {
   album?: AlbumSummary | null;
   audioQuality?: string | null;
   isPlayable: boolean;
+  // Explicit lyrics / made with AI (see tidalParsers.ts).
+  isExplicit?: boolean;
+  isAiGenerated?: boolean;
+  // A playlist row's own id, needed to remove that row (see tidalParsers.ts).
+  playlistItemId?: string;
 }
 
 // One page of the liked-songs collection. `nextCursor` is null when the last

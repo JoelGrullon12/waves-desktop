@@ -1,5 +1,6 @@
 import { Loader2, Music, Play, Shuffle } from "lucide-react";
 import { useState } from "react";
+import { ContentBadges } from "@/components/media/ContentBadges";
 import { artworkUrl } from "@/lib/tidalImage";
 import type { MediaSummary } from "@/types/media";
 
@@ -92,8 +93,9 @@ export function MediaCard({ media, onPlay, onShuffle, onOpen }: MediaCardProps) 
         </div>
       </div>
 
-      <p className="mt-2 truncate text-sm font-medium" title={media.title}>
-        {media.title}
+      <p className="mt-2 flex min-w-0 items-center gap-1.5 text-sm font-medium" title={media.title}>
+        <span className="truncate">{media.title}</span>
+        <ContentBadges isExplicit={media.isExplicit} />
       </p>
       {media.subtitle && (
         <p className="truncate text-xs text-muted-foreground" title={media.subtitle}>

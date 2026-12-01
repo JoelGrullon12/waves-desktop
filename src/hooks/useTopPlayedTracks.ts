@@ -29,7 +29,6 @@ export function useTopPlayedTracks(limit: number, withinDays: number | null) {
     },
     // Statistics change as music plays, so the list is refreshed on each visit.
     staleTime: 0,
-    gcTime: 10 * 60 * 1000,
   });
 }
 

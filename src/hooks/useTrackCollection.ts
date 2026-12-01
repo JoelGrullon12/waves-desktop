@@ -1,6 +1,7 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { needsEnrichment, useTrackEnrichment } from "@/hooks/useTrackEnrichment";
+import { sortTracks, type TrackSort } from "@/lib/trackSort";
 import type { Result } from "@/services/tidalCatalogService";
 import { usePlayerStore } from "@/store/playerStore";
 import type { PlaybackSource } from "@/store/queueStore";
@@ -30,7 +31,12 @@ interface UseTrackCollectionOptions {
   enrich?: boolean;
   enabled?: boolean;
   staleTime?: number;
+  // Left out by pages: the page memory default applies (see pageMemory.ts).
   gcTime?: number;
+  // The order the list is shown (and played) in; TIDAL's order when absent.
+  sort?: TrackSort;
+  // Lists Waves keeps counts for (liked songs, playlists) show a Plays column.
+  withPlayCounts?: boolean;
 }
 
 export function useTrackCollection({
@@ -40,7 +46,9 @@ export function useTrackCollection({
   enrich = false,
   enabled = true,
   staleTime = 5 * 60 * 1000,
-  gcTime = 30 * 60 * 1000,
+  gcTime,
+  sort,
+  withPlayCounts = false,
 }: UseTrackCollectionOptions) {
   const playQueue = usePlayerStore((state) => state.playQueue);
   const [isPreparing, setIsPreparing] = useState(false);
@@ -86,7 +94,22 @@ export function useTrackCollection({
   const slimTracksRef = useRef(slimTracks);
   slimTracksRef.current = slimTracks;
 
-  const displayTracks = useTrackEnrichment(slimTracks, enrich);
+  const enrichedTracks = useTrackEnrichment(slimTracks, enrich);
+  // The Plays column and sorting by plays need the local counts (one IPC call
+  // to SQLite, asked again as more pages arrive).
+  const needsPlayCounts = withPlayCounts || sort?.key === "plays";
+  const playCountsQuery = useQuery({
+    queryKey: ["track-sort-plays", ...queryKey, enrichedTracks.length],
+    queryFn: async () =>
+      new Map(Object.entries(await window.api.getPlayCounts(enrichedTracks.map((track) => track.id)))),
+    enabled: needsPlayCounts && enrichedTracks.length > 0,
+    placeholderData: (previous) => previous,
+  });
+  const playCounts = playCountsQuery.data;
+  const displayTracks = useMemo(
+    () => (sort ? sortTracks(enrichedTracks, sort, playCounts) : enrichedTracks),
+    [enrichedTracks, sort, playCounts],
+  );
 
   const displayTracksRef = useRef(displayTracks);
   displayTracksRef.current = displayTracks;
@@ -164,7 +187,7 @@ export function useTrackCollection({
 
   // Ensures the FULL collection is ready before playback: finish any pending
   // pages and enrichment, then build the queue from the complete list.
-  async function startPlayback(shuffle: boolean): Promise<void> {
+  async function startPlayback(shuffle: boolean, startTrackId?: string): Promise<void> {
     setIsPreparing(true);
     setLoadError(null);
     try {
@@ -172,7 +195,10 @@ export function useTrackCollection({
       await waitForEnrichment();
       const allTracks = displayTracksRef.current;
       if (allTracks.length === 0) return;
-      await playQueue(allTracks, 0, source, { shuffle });
+      const startIndex = startTrackId
+        ? Math.max(0, allTracks.findIndex((track) => track.id === startTrackId))
+        : 0;
+      await playQueue(allTracks, startIndex, source, { shuffle });
     } catch (caught) {
       setLoadError(caught instanceof Error ? caught.message : "Failed to load tracks.");
     } finally {
@@ -197,7 +223,11 @@ export function useTrackCollection({
     totalDurationSeconds,
     isPreparing,
     loadError,
+    playCounts: needsPlayCounts ? playCounts : undefined,
     startPlayback,
+    // Plays the whole collection from one track, even when the row came from a
+    // filtered view of it or the list is still loading.
+    playFromTrack: (track: Track) => startPlayback(false, track.id),
     loadMoreRef,
   };
 }

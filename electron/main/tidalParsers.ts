@@ -24,6 +24,13 @@ export interface Track {
   album: CatalogAlbum | null;
   audioQuality: string | null;
   isPlayable: boolean;
+  // Explicit lyrics, and made with AI (the `ai` attribute of the v2 API; not
+  // seen in answers yet, 2026-11-30). Absent on tracks stored before 0.8.
+  isExplicit?: boolean;
+  isAiGenerated?: boolean;
+  // A playlist row's own id (a track can appear twice); removing a row from a
+  // playlist needs it. Only on tracks read from a playlist.
+  playlistItemId?: string;
 }
 
 export interface ResourceObject {
@@ -34,7 +41,7 @@ export interface ResourceObject {
 export interface ResourceIdentifier {
   id: string;
   type: string;
-  meta?: { trackNumber?: number | null; volumeNumber?: number | null };
+  meta?: { trackNumber?: number | null; volumeNumber?: number | null; itemId?: string };
 }
 
 export interface RelationshipDocument {
@@ -81,6 +88,11 @@ export function attributeNumber(resource: ResourceObject, key: string): number |
   const attributes = asRecord(resource["attributes"]);
   const value = attributes[key];
   return typeof value === "number" ? value : null;
+}
+
+// True only when TIDAL says so (a missing flag reads as false).
+export function attributeFlag(resource: ResourceObject, key: string): boolean {
+  return asRecord(resource["attributes"])[key] === true;
 }
 
 export function attributeStringArray(resource: ResourceObject, key: string): string[] {
@@ -226,6 +238,8 @@ export function trackFromV2Resource(
     album,
     audioQuality: mediaTagToQuality(attributeStringArray(resource, "mediaTags")),
     isPlayable: true,
+    isExplicit: attributeFlag(resource, "explicit"),
+    isAiGenerated: attributeFlag(resource, "ai"),
   };
 }
 
@@ -259,12 +273,14 @@ export function tracksFromItems(document: RelationshipDocument): Track[] {
     .map((identifier) => {
       const resource = byId.get(identifier.id);
       if (!resource) return null;
-      return trackFromV2Resource(
+      const track = trackFromV2Resource(
         resource,
         byId,
         identifier.meta?.trackNumber ?? null,
         identifier.meta?.volumeNumber ?? null,
       );
+      const itemId = identifier.meta?.itemId;
+      return typeof itemId === "string" && itemId !== "" ? { ...track, playlistItemId: itemId } : track;
     })
     .filter((track): track is Track => track !== null);
 }

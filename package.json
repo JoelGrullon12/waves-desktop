@@ -1,7 +1,8 @@
 {
   "name": "waves-desktop",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
+  "desktopName": "waves-desktop.desktop",
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {

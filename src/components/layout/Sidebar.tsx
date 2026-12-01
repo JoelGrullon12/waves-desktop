@@ -102,7 +102,7 @@ export function Sidebar() {
     <aside
       className={cn(
         "flex shrink-0 flex-col border-r bg-sidebar max-lg:w-14",
-        isCollapsed ? "w-14" : "w-56",
+        isCollapsed ? "w-14" : "w-64",
       )}
       data-collapsed={isCollapsed}
     >

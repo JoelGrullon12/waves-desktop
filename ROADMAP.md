@@ -7,7 +7,7 @@
 > **La Fase 3 se completa ANTES que las features especiales (4-8):** el objetivo es
 > un reproductor de suscripción completo antes de añadir nada más.
 
-Última actualización: 2026-11-30 · Leyenda: ✅ completada · 🔄 en proceso · ⏳ planeada
+Última actualización: 2026-12-01 · Leyenda: ✅ completada · 🔄 en proceso · ⏳ planeada
 
 ## Completadas
 
@@ -219,6 +219,7 @@ con `HashRouter`) y la falta de sonido, la licencia Widevine negada sin firma VM
 - [ ] Prueba real: versión con updater instalada → publicar una versión de prueba → se actualiza en
   Windows y en la AppImage, sigue sonando (VMP) y conserva datos y sesión. **Se hace con la
   versión que traiga los cambios de la Phase 11** (usuario, 2026-11-28): la fase se cierra antes.
+  No se hizo con la 0.7.0; queda en el Backlog (usuario, 2026-11-30) y puede hacerse con la 0.8.0.
 
 **Criterio de aceptacion.** Desde una versión instalada con el updater, publicar una release en
 GitHub basta para que Windows (nsis) y Linux (AppImage) se actualicen sin reinstalar a mano,
@@ -259,12 +260,16 @@ Validado con `npm run dev` y perfiles aparte (otra cuenta TIDAL, dos perfiles co
 Google, migración sobre una copia de la BD real). Quedan para la sesión siguiente: la misma prueba
 con la build empaquetada y la prueba real del updater con la 0.7.0.
 
-## Phase 11 — Detalles extra y mejora del control remoto 🔄 (siguiente sesión, tras publicar la 0.7.0)
+## Phase 11 — Detalles, QOL, bandeja, navegación y control remoto 🔄 (0.8.0: Linux en el borrador `v0.8.0` el 2026-12-01; falta Windows. Sesión en `specs/history/2026-12-01-detalles-0.8.0.md`)
 
-> Origen: `details.md` (notas personales, fuera de git; 2026-11-17). Se hace **después de la
-> Phase P** (antes: después de la Phase 10). Las propuestas del final dependen de lo que exponga la
-> API de TIDAL: primero se investigan y se decide con el usuario. Lo que aquí dice "BD online
-> (Turso)" pasará al backend de sincronización activo (Google Drive) tras la Phase P.
+> Origen: `details.md` (notas personales, fuera de git; 2026-11-17, ampliado 2026-11-30). Va después
+> de la Phase P. El 2026-11-30 (usuario) la lista se divide: esta fase es la **0.8.0** y lo que toca la
+> sincronización entre equipos, más las propuestas que dependen de la API, pasa a la **Phase 12
+> (0.9)**. El plan por pasos y las preguntas abiertas están en `specs/actual.md`.
+
+**Arreglo**
+- En una playlist filtrada, el ▶ de una fila (y "Play" del menú) encola la playlist completa desde
+  esa canción, no solo las coincidencias. Los botones Play/Shuffle ya lo hacían.
 
 **Detalles visuales**
 - El panel de la cola empuja y estrecha el contenido en vez de taparlo (el like de las filas sigue visible).
@@ -277,47 +282,68 @@ con la build empaquetada y la prueba real del updater con la 0.7.0.
 - Scrollbars propias, discretas y minimalistas, que siguen el tema claro/oscuro (cola, letras, etc.).
 - Barra de título propia (ventana sin marco): logo, minimizar, maximizar y cerrar; fuera la barra
   blanca con menús File/Edit en Linux y Windows.
-- Library: el combobox de orden al lado del switch de tipo.
+- Library: el selector de orden al lado del switch de tipo.
 - Barras de progreso y volumen: tramo recorrido relleno; el círculo oculto hasta el hover y a la
   mitad de tamaño.
 
 **Features y QOL**
 - Letras: al desplazarse a mano se desincronizan y se quedan ahí; un botón arriba a la derecha
   vuelve a sincronizarlas (como el cliente oficial).
-- Ordenar canciones por nombre, artista, álbum, duración, etc.
-- Diálogo "Añadir a playlists": crear una playlist nueva y quitar de playlists en el mismo diálogo.
-- Selección de canciones con clic, Ctrl y Shift; añadir la selección a playlists (ignorando las que
-  ya la tengan) o crear una playlist nueva con ella.
+- Ordenar canciones por nombre, artista, álbum, duración, etc. en las canciones que me gustan y en
+  las playlists; cada lista recuerda su orden. Los álbumes mantienen el orden de TIDAL.
+- Diálogo "Añadir a playlists": crear una playlist nueva y, con la copia local, quitar de playlists
+  (quitar necesita el `itemId` de la API v2). Sin la copia local solo se quita desde la playlist que
+  se está viendo.
+- Selección de canciones: clic selecciona, Ctrl/Shift amplían y el doble clic reproduce. La selección
+  se añade a playlists (ignorando las que ya la tengan) o crea una playlist nueva.
 - Volver atrás a la búsqueda conserva la búsqueda y sus resultados.
-- Compartir la configuración entre clientes a través de la BD online (Turso).
 
 **Features extra**
-- Segundo plano con icono en la bandeja: cerrar la ventana deja sonando la música y el servidor del
-  control remoto; la bandeja reabre la ventana o cierra la app. Ajuste para elegir entre ocultar a
-  la bandeja o cerrar.
+- Bandeja del sistema: Abrir / Reproducir-pausa / Salir. Un ajuste elige qué hace cerrar la ventana:
+  salir (por defecto) u ocultarla a la bandeja, y entonces la música y el control remoto siguen.
 - Botones atrás/adelante arriba a la izquierda del panel principal (no en la barra lateral), como
   un navegador. **Requisito de ligereza:** el historial guarda solo referencias de páginas, no
   sus datos; al volver, la página se carga de nuevo (de la API o del disco/BD según su origen).
-  Gracia de ~1 min: los datos de la página anterior/siguiente se liberan si el usuario no vuelve en
-  ese tiempo. El motor de reproducción no cambia (si TIDAL precarga la siguiente, que siga).
-- Compartir la cola actual entre dispositivos a través de la BD online, para dejar de escuchar en
-  uno y seguir en otro.
+  Los datos de páginas que no se ven se liberan a los **2 min** con la copia local activa y a los
+  **20 min** sin ella (Ajustes explica el porqué). El motor de reproducción no cambia.
 
 **Control remoto (teléfono)**
 - Rediseño en la línea de la app de escritorio, con los mismos iconos (sin emojis).
 - Shuffle y repeat junto a anterior/siguiente.
 - Info de la canción actual: conteo, playlists que la contienen, like (con poner/quitar) y créditos.
 
-**Propuestas (investigar antes de planear)**
-- Marcas de explícito / creado con IA en canciones y álbumes, si la API lo expone.
-- Versiones explícita/limpia de un álbum, para elegir una.
-- Portadas animadas de álbumes.
-- Recomendaciones de canciones al final de las playlists, si TIDAL las expone.
-- Icono de la app en Wayland (hoy sale el genérico): `desktopName` + `linux.syncDesktopName: true`
-  en electron-builder (antes en el backlog).
-- Ver y controlar la cola desde el control remoto: proponer plan y medir el peso en el WebSocket;
-  si la cola entera pesa demasiado, solo un tramo cercano.
-- Letras sincronizadas en el control remoto, con la misma evaluación de peso.
+**Propuestas que entran (baratas)**
+- Marcas de explícito / IA en canciones y álbumes: la API v2 trae `explicit` (canciones y álbumes) y
+  `ai` (canciones) en las respuestas que la app ya recibe.
+- Icono de la app en Wayland (hoy sale el genérico): `app.setDesktopName`, `icon` de la ventana y
+  `desktop`/`StartupWMClass` coherentes en electron-builder.
+
+**Criterio de aceptación.** La 0.8.0 publicada en GitHub (Linux y Windows) con todo lo anterior
+probado en la app. Las propuestas de la Phase 12 quedan investigadas y anotadas.
+
+## Phase 12 — Sincronización de estado y propuestas de la API ⏳ (0.9)
+
+> Origen: segunda mitad de la Phase 11 (división del 2026-11-30, usuario). La sincronización usa el
+> backend activo de la Phase P (Google Drive o Turso), no una BD online nueva.
+
+- Compartir la configuración entre equipos (dejando fuera las claves propias de cada equipo, como
+  `remote.*` y la barra lateral).
+- Compartir la cola actual entre dispositivos, para dejar de escuchar en uno y seguir en otro.
+- **Propuestas (hallazgos en `tidal-api-oas.json`, 2026-11-30; se cierran en la sesión de la 0.8):**
+  - Versiones explícita/limpia de un álbum: no hay un atributo de versiones (los álbumes tienen
+    `explicit`, `version`, `barcodeId`). Habría que buscar por título y artista; está por evaluar.
+  - Portadas animadas: los artworks tienen `mediaType` `IMAGE | VIDEO` con sus `files`; hoy el
+    parser toma un href sin mirar el tipo.
+  - Recomendaciones al final de una playlist: no hay relación para playlists. Sí existen
+    `similarTracks`, `suggestedTracks` y `radio` por canción, pero cada una cuesta peticiones de la
+    cuota compartida.
+  - Ver y controlar la cola desde el control remoto. Estimación (2026-11-30): unos 250 bytes por
+    canción (id, título, artista, portada), así que una cola de 1000 canciones son ~250 KB, y el
+    estado se manda con cada cambio y cada 5 s. *Propuesta:* mandar solo un tramo (las 10 anteriores
+    y las 25 siguientes, ~9 KB) y solo cuando cambia la cola o la canción, no con la posición.
+  - Letras sincronizadas en el control remoto: un LRC ocupa 2-5 KB; *propuesta:* mandarlo una vez por
+    canción en un mensaje aparte (no en el estado periódico) y que el teléfono las sincronice con su
+    propia posición, como ya hace con la barra de progreso.
 
 ## Backlog / ideas sin fase
 
@@ -325,8 +351,14 @@ con la build empaquetada y la prueba real del updater con la 0.7.0.
   `playbackinfopostpaywall/v4` (audioquality=LOSSLESS, assetpresentation=FULL, patrón de
   hifi-api). Solo como alternativa si TIDAL cambia v2 o revoca scopes. No implementado.
 - **Pull-to-refresh / refetch por tiempo** de la colección (puede subsumirse en la Fase 3).
-- Probar el control remoto con un teléfono real y las teclas multimedia del teclado físico.
+- Probar las teclas multimedia del teclado físico (el control remoto ya se probó con un teléfono
+  real, 2026-12-01).
 - `catalog:get-mixes` devuelve 404 en esta cuenta: la fila de mixes de Home queda vacía.
+- **Pendientes de la 0.7.0** (usuario, 2026-11-30: al backlog): prueba real del updater (instalada →
+  se actualiza en Windows nsis y AppImage, sigue sonando y conserva datos; la 0.8.0 puede servir de
+  prueba 0.7.0 → 0.8.0); Google Auth Platform en "In production" y las páginas de `docs/` en GitHub
+  Pages; criterio de la Phase P con la build empaquetada y perfil limpio; "Change location…" con la
+  AppImage.
 
 ---
 
@@ -377,12 +409,31 @@ inicia sesión y reproduce FULL sin pasos manuales ocultos; el paquete arranca s
 Si la Fase 1 muestra que TIDAL exige el secreto o rechaza otras cuentas, se vuelve a decidir entre
 el token web para todo (opción A) y seguir como hoy. (No hizo falta: la Fase 1 pasó.)
 
-**Límite por client id (abierta, 2026-11-28):** todas las copias comparten unas 2-3 peticiones/s de
+**Límite por client id (resuelta 2026-11-30, ver Decisiones):** todas las copias comparten unas 2-3 peticiones/s de
 la app `Waves` (unas decenas de personas navegando a la vez). ¿Seguir así, pedir a TIDAL el modo de
 producción, o algo más? *Recomendado:* seguir y pedir producción en paralelo; quien necesite más
 usa su propia app en Ajustes.
 
 ## Decisiones tomadas
+
+- **Phase 11 dividida (2026-11-30, usuario):** la 0.8.0 lleva lo visual, el QOL local, la bandeja,
+  atrás/adelante, el control remoto, las marcas explícito/IA y el icono de Wayland. Compartir
+  configuración y cola, y el resto de propuestas, pasan a la Phase 12 (0.9). Los pendientes de la
+  0.7.0 van al backlog.
+- **Selección de filas (2026-11-30, usuario):** el clic en una fila selecciona (Ctrl/Shift para
+  varias) y el doble clic reproduce desde ella. Sustituye a "clicar la fila no hace nada".
+- **Memoria de páginas (2026-11-30, usuario):** los datos de páginas no visibles se liberan a los 2 min
+  con la copia local activa y a los 20 min sin ella (antes 30). Ajustes explica que sin la copia
+  local se guardan en memoria para navegar más rápido y gastar menos peticiones, a costa de RAM.
+- **Límite por client id (2026-11-30, usuario):** seguir con la cuota compartida y pedir a TIDAL el
+  modo de producción en paralelo; quien necesite más usa su propia app en Ajustes.
+- **Barra de título propia en Linux y Windows (2026-11-30, usuario):** sin el overlay nativo de Windows.
+- **Inicio sin "TIDAL Mixes" (2026-11-30, usuario):** la fila de mixes se quita (los endpoints
+  llegaban vacíos); Inicio queda en Your library, New Releases y Most listened al final.
+- **Orden por cabecera (2026-11-30, usuario):** las listas de canciones se ordenan pulsando las
+  columnas (#, Title→Artist, Album, Duration, Plays), no con un combo; también álbumes y mixes.
+- **Cerrar la ventana (2026-11-30, usuario):** por defecto cierra la app; ocultar a la bandeja es una
+  opción en Ajustes.
 
 - **Login con una app del proyecto (2026-11-28, usuario; Phase P):** se registra una sola app en el
   TIDAL Dashboard y su client id va en el código como cliente público PKCE sin secreto (Developer
