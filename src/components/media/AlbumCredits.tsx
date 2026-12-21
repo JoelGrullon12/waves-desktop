@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { CreditsList } from "@/components/player/NowPlayingPanel";
+import { CreditsList } from "@/components/tracks/TrackInfo";
 import { useAlbumCredits } from "@/hooks/useAlbumCredits";
 import type { Track } from "@/types/track";
 

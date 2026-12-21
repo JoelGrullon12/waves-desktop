@@ -1,5 +1,6 @@
 import { BrowserWindow } from "electron";
 import type { EnginePlayResult, EngineSnapshot } from "../../src/types/player";
+import { getPreferences, onPreferenceSet } from "./preferencesRepository";
 import { handleTrusted } from "./secureIpc";
 import { buildEngineCall, MEDIA_KEY_MARKER, type EngineMethod } from "./tidalWebPlayerScript";
 import {
@@ -74,6 +75,15 @@ function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+// "Normalize volume" in Settings → Playback (src/lib/preferences.ts). On by
+// default, which is also the web player's own default, so tracks from
+// different albums play at a similar loudness.
+const NORMALIZE_VOLUME_PREFERENCE = "player.normalizeVolume";
+
+function isVolumeNormalized(): boolean {
+  return getPreferences().get(NORMALIZE_VOLUME_PREFERENCE) !== "false";
+}
+
 export class TidalWebPlayer {
   private engineWindow: BrowserWindow | null = null;
   private readiness: Promise<BrowserWindow> | null = null;
@@ -139,6 +149,13 @@ export class TidalWebPlayer {
     // a call made before that does not need to load the web player.
     if (!this.engineWindow) return false;
     return await this.callQuietly("setVolume", level);
+  }
+
+  // Applied when the page is ready and whenever the setting changes; a page
+  // not loaded yet picks it up when it loads.
+  async applyVolumeNormalization(): Promise<boolean> {
+    if (!this.engineWindow) return false;
+    return await this.callQuietly("setNormalization", isVolumeNormalized());
   }
 
   async stop(): Promise<boolean> {
@@ -268,6 +285,7 @@ export class TidalWebPlayer {
         console.info(
           `web-player: ready after ${Date.now() - startedAt} ms (signed in: ${snapshot.loggedIn})`,
         );
+        await this.applyNormalizationTo(createdWindow);
         this.startPolling(createdWindow);
         return createdWindow;
       }
@@ -276,6 +294,21 @@ export class TidalWebPlayer {
     throw new Error(
       `Timed out waiting for the TIDAL web player to load (${this.lastReadError ?? "its player state never appeared"}).`,
     );
+  }
+
+  // Called before the window counts as ready, so it can not go through call().
+  private async applyNormalizationTo(targetWindow: BrowserWindow): Promise<void> {
+    try {
+      const applied = await targetWindow.webContents.executeJavaScript(
+        buildEngineCall("setNormalization", isVolumeNormalized()),
+        true,
+      );
+      if (!applied) console.warn("web-player: could not read the page's volume normalization setting");
+    } catch (error) {
+      console.error(
+        `web-player: setNormalization failed: ${error instanceof Error ? error.message : error}`,
+      );
+    }
   }
 
   private async readSnapshot(targetWindow: BrowserWindow): Promise<EngineSnapshot> {
@@ -311,6 +344,9 @@ export class TidalWebPlayer {
 export const tidalWebPlayer = new TidalWebPlayer();
 
 export function registerPlayerHandlers(): void {
+  onPreferenceSet((key) => {
+    if (key === NORMALIZE_VOLUME_PREFERENCE) void tidalWebPlayer.applyVolumeNormalization();
+  });
   handleTrusted("player:play", (_event, trackId) =>
     tidalWebPlayer.play(requireResourceId(trackId, "track id")),
   );

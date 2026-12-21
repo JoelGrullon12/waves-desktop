@@ -5,6 +5,7 @@ import { ContentBadges } from "@/components/media/ContentBadges";
 import { ArtistLinks } from "@/components/tracks/ArtistLinks";
 import { TrackContextMenu } from "@/components/tracks/TrackContextMenu";
 import { formatDuration } from "@/lib/format";
+import { PREFERENCE_KEYS, readBooleanPreference } from "@/lib/preferences";
 import { artworkUrl } from "@/lib/tidalImage";
 import { EMPTY_SELECTION, selectedInOrder, selectTrack, type TrackSelection } from "@/lib/trackSelection";
 import {
@@ -16,6 +17,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useLikedStore, useIsLiked } from "@/store/likedStore";
 import { usePlayerStore } from "@/store/playerStore";
+import { usePreferencesStore } from "@/store/preferencesStore";
 import { useQueueStore, type PlaybackSource } from "@/store/queueStore";
 import type { Track } from "@/types/track";
 
@@ -341,9 +343,13 @@ export function TrackList({
   onSortChange,
   playCountByTrackId,
 }: TrackListProps) {
+  const isPlaysColumnShown = usePreferencesStore((state) =>
+    readBooleanPreference(state.values, PREFERENCE_KEYS.showPlaysColumn, true),
+  );
+  const playCounts = isPlaysColumnShown ? playCountByTrackId : undefined;
   const layout: ColumnLayout = {
     hasExtraColumn: extraColumnByTrackId !== undefined,
-    hasPlaysColumn: playCountByTrackId !== undefined,
+    hasPlaysColumn: playCounts !== undefined,
     showLikeButton,
   };
   const loadLikedIds = useLikedStore((state) => state.load);
@@ -405,7 +411,7 @@ export function TrackList({
           detail={detailByTrackId?.get(track.id)}
           hasExtraColumn={extraColumnByTrackId !== undefined}
           extraColumn={extraColumnByTrackId?.get(track.id)}
-          playCount={playCountByTrackId ? (playCountByTrackId.get(track.id) ?? 0) : undefined}
+          playCount={playCounts ? (playCounts.get(track.id) ?? 0) : undefined}
           layout={layout}
           isSelected={selection.selectedIds.has(track.id)}
           onSelect={(event) => selectRow(track.id, event)}

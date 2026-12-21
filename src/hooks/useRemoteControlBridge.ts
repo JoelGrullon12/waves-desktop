@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { queryClient } from "@/lib/queryClient";
-import { artworkUrl } from "@/lib/tidalImage";
+import { largeArtworkUrl } from "@/lib/tidalImage";
 import { useCacheStore } from "@/store/cacheStore";
 import { useLikedStore } from "@/store/likedStore";
 import { usePlayerStore } from "@/store/playerStore";
@@ -74,7 +74,7 @@ function currentRemoteState(details: TrackDetails | null): RemoteState {
     title: track?.title ?? null,
     artist: track ? track.artists.map((artist) => artist.name).join(", ") : null,
     album: track?.album?.title ?? null,
-    artworkUrl: track?.album?.cover ? (artworkUrl(track.album.cover, 640) ?? null) : null,
+    artworkUrl: largeArtworkUrl(track?.album?.cover) ?? null,
     isPlaying: player.isPlaying,
     positionSeconds: player.position,
     durationSeconds: player.duration || track?.duration || 0,

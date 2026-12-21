@@ -4,143 +4,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ContentBadges } from "@/components/media/ContentBadges";
 import { ZoomableImage } from "@/components/media/ZoomableImage";
+import { DETAIL_STALE_MS, TrackInfo } from "@/components/tracks/TrackInfo";
 import { PANEL_ANIMATION_MS, usePresence } from "@/hooks/usePresence";
-import { playCountLabel } from "@/hooks/useTopPlayedTracks";
 import { errorMessage } from "@/lib/logger";
 import { activeLineIndex, parseLrc } from "@/lib/lyrics";
-import { artworkUrl } from "@/lib/tidalImage";
+import { artworkUrl, largeArtworkUrl } from "@/lib/tidalImage";
 import { cn } from "@/lib/utils";
-import { useIsCacheReady } from "@/store/cacheStore";
-import { useIsLiked } from "@/store/likedStore";
 import { usePlayerStore } from "@/store/playerStore";
 import { useQueueStore } from "@/store/queueStore";
-import type { Track, TrackCredit } from "@/types/track";
+import type { Track } from "@/types/track";
 
 type PanelTab = "info" | "lyrics";
 
-// Lyrics and credits rarely change; a track heard again reuses them.
-const DETAIL_STALE_MS = 60 * 60 * 1000;
 
 const TAB_LABELS: Record<PanelTab, string> = { info: "Info", lyrics: "Lyrics" };
-
-function SectionTitle({ children }: { children: string }) {
-  return <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{children}</h3>;
-}
-
-// Credits grouped by role, in the order TIDAL lists them.
-export function CreditsList({ credits, onNavigate }: { credits: TrackCredit[]; onNavigate?: () => void }) {
-  const byRole = useMemo(() => {
-    const groups = new Map<string, TrackCredit[]>();
-    for (const credit of credits) {
-      const group = groups.get(credit.role) ?? [];
-      if (!group.some((existing) => existing.name === credit.name)) group.push(credit);
-      groups.set(credit.role, group);
-    }
-    return [...groups];
-  }, [credits]);
-
-  return (
-    <dl className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm" data-testid="credits-list">
-      {byRole.map(([role, people]) => (
-        <div key={role} className="contents">
-          <dt className="truncate text-muted-foreground">{role}</dt>
-          <dd className="min-w-0">
-            {people.map((person, position) => (
-              <span key={person.name}>
-                {position > 0 && ", "}
-                {person.artistId ? (
-                  <Link to={`/artists/${person.artistId}`} className="hover:underline" onClick={onNavigate}>
-                    {person.name}
-                  </Link>
-                ) : (
-                  person.name
-                )}
-              </span>
-            ))}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function TrackInfo({ track, onNavigate }: { track: Track; onNavigate: () => void }) {
-  const isCacheReady = useIsCacheReady();
-  const isLiked = useIsLiked(track.id);
-  const playCountQuery = useQuery({
-    queryKey: ["play-counts", [track.id]],
-    queryFn: () => window.api.getPlayCounts([track.id]),
-    staleTime: 0,
-  });
-  const membershipQuery = useQuery({
-    queryKey: ["cache-memberships", track.id],
-    queryFn: () => window.api.getCacheMemberships([track.id]),
-    enabled: isCacheReady,
-  });
-  const creditsQuery = useQuery({
-    queryKey: ["track-credits", track.id],
-    queryFn: () => window.api.getTrackCredits(track.id),
-    staleTime: DETAIL_STALE_MS,
-    retry: false,
-  });
-  const playlists = membershipQuery.data?.[track.id]?.playlists ?? [];
-  const playCount = playCountQuery.data?.[track.id] ?? 0;
-
-  return (
-    <div className="flex flex-col gap-6" data-testid="now-playing-info">
-      <section>
-        <SectionTitle>Your listening</SectionTitle>
-        <p className="text-sm" data-testid="now-playing-play-count">
-          {playCountLabel(playCount)}
-          {isLiked ? " · In your liked songs" : ""}
-        </p>
-      </section>
-
-      <section>
-        <SectionTitle>In your playlists</SectionTitle>
-        {!isCacheReady ? (
-          <p className="text-sm text-muted-foreground">
-            Turn on the local library copy in{" "}
-            <Link to="/settings" className="text-primary hover:underline" onClick={onNavigate}>
-              Settings
-            </Link>{" "}
-            to see which playlists have this track.
-          </p>
-        ) : playlists.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Not in any of your playlists.</p>
-        ) : (
-          <ul className="flex flex-wrap gap-1.5" data-testid="now-playing-playlists">
-            {playlists.map((playlist) => (
-              <li key={playlist.id}>
-                <Link
-                  to={`/playlists/${playlist.id}`}
-                  onClick={onNavigate}
-                  className="inline-block rounded-full border px-2.5 py-0.5 text-sm hover:bg-muted"
-                >
-                  {playlist.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section>
-        <SectionTitle>Credits</SectionTitle>
-        {creditsQuery.isPending && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />}
-        {creditsQuery.isError && (
-          <p className="text-sm text-muted-foreground">Could not load the credits: {errorMessage(creditsQuery.error)}</p>
-        )}
-        {creditsQuery.data && creditsQuery.data.length === 0 && (
-          <p className="text-sm text-muted-foreground">TIDAL has no credits for this track.</p>
-        )}
-        {creditsQuery.data && creditsQuery.data.length > 0 && (
-          <CreditsList credits={creditsQuery.data} onNavigate={onNavigate} />
-        )}
-      </section>
-    </div>
-  );
-}
 
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
@@ -269,6 +146,8 @@ export function NowPlayingPanel() {
   const { isMounted, isClosing } = usePresence(isOpen, PANEL_ANIMATION_MS);
   const source = useQueueStore((state) => state.source);
   const [tab, setTab] = useState<PanelTab>("info");
+  // The 1280 px cover, or the normal one when TIDAL has no large file for it.
+  const [failedLargeCover, setFailedLargeCover] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -282,6 +161,8 @@ export function NowPlayingPanel() {
   if (!isMounted || !track) return null;
   const close = () => setOpen(false);
   const cover = track.album?.cover ? artworkUrl(track.album.cover, 640) : undefined;
+  const largeCover = largeArtworkUrl(track.album?.cover);
+  const shownCover = largeCover && largeCover !== failedLargeCover ? largeCover : cover;
 
   return (
     <section
@@ -313,13 +194,20 @@ export function NowPlayingPanel() {
             halfway down instead of leaving the bottom and right empty. */}
         <div className="mx-auto flex min-h-0 w-full max-w-[100rem] flex-1 gap-8 max-lg:flex-col xl:gap-12 2xl:gap-16">
           <div className="flex w-full max-w-sm shrink-0 flex-col gap-4 lg:self-center xl:max-w-md 2xl:max-w-lg">
-            {cover ? (
+            {shownCover ? (
               <ZoomableImage
-                src={cover}
+                src={shownCover}
                 alt={`${track.album?.title ?? "Album"} artwork`}
-                className="aspect-square w-full rounded-xl object-cover shadow-2xl"
                 buttonClassName="w-full rounded-xl"
-              />
+              >
+                <img
+                  src={shownCover}
+                  alt={`${track.album?.title ?? "Album"} artwork`}
+                  data-testid="now-playing-cover"
+                  className="aspect-square w-full rounded-xl object-cover shadow-2xl"
+                  onError={() => largeCover && setFailedLargeCover(largeCover)}
+                />
+              </ZoomableImage>
             ) : (
               <div className="flex aspect-square w-full items-center justify-center rounded-xl bg-muted">
                 <Music className="size-12 text-muted-foreground" aria-hidden />

@@ -9,6 +9,7 @@ import {
   sortedColumn,
   sortTracks,
   type TrackSort,
+  visibleTrackSort,
 } from "@/lib/trackSort";
 import type { Track } from "@/types/track";
 
@@ -113,5 +114,22 @@ describe("header clicks", () => {
       column: "number",
       descending: true,
     });
+  });
+});
+
+describe("visibleTrackSort", () => {
+  const byPlays = { key: "plays" as const, descending: true };
+  const byTitle = { key: "title" as const, descending: false };
+
+  it("keeps a plays order while the Plays column is shown", () => {
+    expect(visibleTrackSort(byPlays, LIKED_DEFAULT_SORT, true)).toEqual(byPlays);
+  });
+
+  it("falls back to the list's default order when the Plays column is hidden", () => {
+    expect(visibleTrackSort(byPlays, LIKED_DEFAULT_SORT, false)).toEqual(LIKED_DEFAULT_SORT);
+  });
+
+  it("leaves other orders alone when the Plays column is hidden", () => {
+    expect(visibleTrackSort(byTitle, LIKED_DEFAULT_SORT, false)).toEqual(byTitle);
   });
 });

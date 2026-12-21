@@ -482,11 +482,12 @@ waves-desktop/
     │   │                           #   ContentBadges (explicit / AI marks)
     │   ├── player/                 # PlayerBar, QueuePanel, NowPlayingPanel (track details, synced lyrics)
     │   ├── settings/               # One component per Settings section (sync, remote, cache, own TIDAL app, app data, updates)
-    │   ├── tracks/                 # TrackList, TrackContextMenu, AddToPlaylistsDialog, ArtistLinks
+    │   ├── tracks/                 # TrackList, TrackContextMenu, AddToPlaylistsDialog, ArtistLinks,
+    │   │                           #   ListFilter, TrackInfo (plays, playlists, credits), SongInfoDialog
     │   └── ui/                     # shadcn/ui primitives
     │
     ├── hooks/                      # useTrackCollection, useTrackEnrichment, useMediaActions,
-    │                               #   useTopPlayedTracks, useRemoteControlBridge, useAppliedTheme, ...
+    │                               #   useTopPlayedTracks, useRemoteControlBridge, useAppliedTheme, useListFilter, ...
     ├── lib/                        # Pure helpers (queue order, play counter, engine events, text search,
     │                               #   library sort, preferences, theme...); `*.test.ts` next to the code
     ├── services/
@@ -494,7 +495,7 @@ waves-desktop/
     │   └── playbackService.ts      # Commands + events of the playback engine (IPC `player:*`)
     │
     ├── store/                      # Zustand: playerStore, queueStore, sessionStore, likedStore, songsStore,
-    │                               #   preferencesStore, playlistDialogStore, cacheStore, updateStore
+    │                               #   preferencesStore, playlistDialogStore, songInfoDialogStore, cacheStore, updateStore
     ├── types/
     │   ├── global.d.ts             # window.api type declaration (source of truth for IPC)
     │   ├── player.ts               # Shared with the main process (engine, sync, remote, cache types)
@@ -677,6 +678,12 @@ and dispatches the page's own actions. Verified 2026-11-15:
 - `playbackControls/PLAY | PAUSE | SEEK (seconds) | SET_VOLUME ({ volume: 0-100 })`.
 - `settings/SET_AUTOPLAY false` is forced: with autoplay on, the page appends a 100-track radio
   when its queue ends.
+- Loudness normalization is the page's own (verified 2026-12-21): `settings.audioNormalization` is
+  `ALBUM` (its default) or `NONE`, and its player scales the media element's volume by the album's
+  ReplayGain, which it already has. `settings/TOGGLE_NORMALIZATION` (no payload) flips between the
+  two; no action sets its `TRACK` mode. Settings → Playback → "Normalize volume"
+  (`player.normalizeVolume`, on by default) is applied by the main process when the page is ready
+  and when the setting changes; it costs no request.
 - State is read by polling `playbackControls` (state, `mediaProduct`, `playbackContext`) every
   500 ms. `latestCurrentTime` only syncs on events; the real position is that value plus the time
   since `latestCurrentTimeSyncTimestamp`. `mediaProduct.referenceId` is unique per playback.
@@ -880,7 +887,7 @@ the box.
 ### React Router v8
 Declarative mode, flat route tree, **hash routes** (`HashRouter`): the packaged app is a `file://`
 page, where a path-based URL points at the disk on reload and carries a drive letter on Windows. Current routes: `/` (Home), `/songs` (liked tracks),
-`/search` (`?q=…&scope=…`), `/favorites`, `/library`, `/releases`, `/artists/:artistId`, `/settings`,
+`/search` (`?q=…&scope=…`), `/favorites`, `/library`, `/releases`, `/artists/:artistId`, `/settings` (`?tab=playback|advanced`, Basic without it),
 `/albums/:albumId`, `/playlists/:playlistId`, `/mixes/:mixType/:mixId`. The phone remote is not a
 route: it is a separate page served by the main process.
 

@@ -7,7 +7,7 @@
 > **La Fase 3 se completa ANTES que las features especiales (4-8):** el objetivo es
 > un reproductor de suscripción completo antes de añadir nada más.
 
-Última actualización: 2026-12-01 · Leyenda: ✅ completada · 🔄 en proceso · ⏳ planeada
+Última actualización: 2026-12-21 · Leyenda: ✅ completada · 🔄 en proceso · ⏳ planeada
 
 ## Completadas
 
@@ -260,7 +260,7 @@ Validado con `npm run dev` y perfiles aparte (otra cuenta TIDAL, dos perfiles co
 Google, migración sobre una copia de la BD real). Quedan para la sesión siguiente: la misma prueba
 con la build empaquetada y la prueba real del updater con la 0.7.0.
 
-## Phase 11 — Detalles, QOL, bandeja, navegación y control remoto 🔄 (0.8.0: Linux en el borrador `v0.8.0` el 2026-12-01; falta Windows. Sesión en `specs/history/2026-12-01-detalles-0.8.0.md`)
+## Phase 11 — Detalles, QOL, bandeja, navegación y control remoto ✅ (0.8.0, publicada para Linux y Windows el 2026-12-21. Sesiones en `specs/history/2026-12-01-detalles-0.8.0.md` y `2026-12-21-release-0.8.0.md`)
 
 > Origen: `details.md` (notas personales, fuera de git; 2026-11-17, ampliado 2026-11-30). Va después
 > de la Phase P. El 2026-11-30 (usuario) la lista se divide: esta fase es la **0.8.0** y lo que toca la
@@ -321,9 +321,9 @@ con la build empaquetada y la prueba real del updater con la 0.7.0.
 **Criterio de aceptación.** La 0.8.0 publicada en GitHub (Linux y Windows) con todo lo anterior
 probado en la app. Las propuestas de la Phase 12 quedan investigadas y anotadas.
 
-## Phase 12 — Sincronización de estado y propuestas de la API ⏳ (0.9)
+## Phase 12 — Sincronización de estado y propuestas de la API ⏸ (aplazada el 2026-12-21, usuario; sin versión)
 
-> Origen: segunda mitad de la Phase 11 (división del 2026-11-30, usuario). La sincronización usa el
+> Origen: segunda mitad de la Phase 11 (división del 2026-11-30, usuario). Antes va la Phase 13 (0.8.1). La sincronización usa el
 > backend activo de la Phase P (Google Drive o Turso), no una BD online nueva.
 
 - Compartir la configuración entre equipos (dejando fuera las claves propias de cada equipo, como
@@ -345,6 +345,32 @@ probado en la app. Las propuestas de la Phase 12 quedan investigadas y anotadas.
     canción en un mensaje aparte (no en el estado periódico) y que el teléfono las sincronice con su
     propia posición, como ya hace con la barra de progreso.
 
+## Phase 13 — Detalles 0.8.1 🔄 (implementada y probada el 2026-12-21; falta publicar. Sesión en `specs/actual.md`)
+
+> Origen: `details.md` (notas personales, fuera de git), ampliado tras la 0.8.0. Decidido el
+> 2026-12-21 (usuario): sale como **0.8.1**, antes de la Phase 12.
+
+- **Artwork de alta calidad** para la canción actual en Now playing, en los controles multimedia
+  del sistema y en el control remoto, sin peticiones nuevas si el CDN sirve 1280 px.
+- **Ajustes en tres pestañas:**
+  - **Básicas:** apariencia, columna Plays, cerrar la ventana, actualizaciones y cerrar sesión.
+  - **Reproducción:** shuffle, conteo de plays, Favorites y control remoto.
+  - **Avanzado:** sincronización, copia local, app de TIDAL propia y carpeta de datos.
+- **Buscador en Songs**, el mismo que ya tienen las playlists y los álbumes.
+- **Interruptor de la columna Plays** en las listas de canciones (en Básicas).
+- **Enlaces en la cola:** el título lleva al álbum y cada artista a su página.
+- **"Song info" en el clic derecho** de las listas y de la cola. Abre una ventana emergente con
+  los plays, si está en las canciones que te gustan, las playlists y los créditos; no muestra
+  letras ni cola.
+- **Normalizar el volumen:** el reproductor web ya normaliza por álbum (`audioNormalization`
+  `ALBUM`, su valor por defecto). Ajustes → Playback lo activa o desactiva, encendido por defecto
+  y sin peticiones extra.
+- **Pregunta de las AppImage (respondida, sin cambios de código):** si el archivo se llama sin
+  versión (`waves-desktop.AppImage`), la actualización lo reemplaza en su sitio y los enlaces del
+  escritorio siguen sirviendo (ya está en el README).
+
+**Criterio de aceptación.** La 0.8.1 publicada con lo anterior probado en la app.
+
 ## Backlog / ideas sin fase
 
 - **Plan B de reproducción:** `web-auth:get-playback-stream` ya consulta
@@ -354,9 +380,8 @@ probado en la app. Las propuestas de la Phase 12 quedan investigadas y anotadas.
 - Probar las teclas multimedia del teclado físico (el control remoto ya se probó con un teléfono
   real, 2026-12-01).
 - `catalog:get-mixes` devuelve 404 en esta cuenta: la fila de mixes de Home queda vacía.
-- **Pendientes de la 0.7.0** (usuario, 2026-11-30: al backlog): prueba real del updater (instalada →
-  se actualiza en Windows nsis y AppImage, sigue sonando y conserva datos; la 0.8.0 puede servir de
-  prueba 0.7.0 → 0.8.0); Google Auth Platform en "In production" y las páginas de `docs/` en GitHub
+- **Pendientes de la 0.7.0** (usuario, 2026-11-30: al backlog; la prueba real del updater
+  0.7.0 → 0.8.0 se hizo, usuario 2026-12-21): Google Auth Platform en "In production" y las páginas de `docs/` en GitHub
   Pages; criterio de la Phase P con la build empaquetada y perfil limpio; "Change location…" con la
   AppImage.
 
@@ -416,6 +441,12 @@ usa su propia app en Ajustes.
 
 ## Decisiones tomadas
 
+- **Phase 12 aplazada y 0.8.1 primero (2026-12-21, usuario):**
+  - Antes de compartir configuración y cola va la Phase 13 (detalles de `details.md`), que sale
+    como 0.8.1.
+  - En la cola, el título enlaza al álbum y los artistas a sus páginas.
+  - "Song info" es una ventana emergente.
+  - Normalizar el volumen solo entra si no gasta peticiones de la cuota compartida.
 - **Phase 11 dividida (2026-11-30, usuario):** la 0.8.0 lleva lo visual, el QOL local, la bandeja,
   atrás/adelante, el control remoto, las marcas explícito/IA y el icono de Wayland. Compartir
   configuración y cola, y el resto de propuestas, pasan a la Phase 12 (0.9). Los pendientes de la

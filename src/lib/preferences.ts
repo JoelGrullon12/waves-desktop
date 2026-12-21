@@ -9,10 +9,14 @@ export const PREFERENCE_KEYS = {
   queueCurrentIndex: "queue.currentIndex",
   queueSource: "queue.source",
   smartShuffle: "player.smartShuffle",
+  // Read by the main process too (electron/main/tidalWebPlayer.ts).
+  normalizeVolume: "player.normalizeVolume",
   playThresholdSeconds: "stats.playThresholdSeconds",
   favoritesLimit: "favorites.limit",
   favoritesWindowDays: "favorites.windowDays",
   theme: "ui.theme",
+  // The Plays column of liked songs and playlists (on by default).
+  showPlaysColumn: "ui.showPlaysColumn",
   // Read by the main process too (electron/main/appWindow.ts).
   windowCloseAction: "window.closeAction",
   sidebarCollapsed: "ui.sidebarCollapsed",

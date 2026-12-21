@@ -30,6 +30,13 @@ export function formatTrackSort(sort: TrackSort): string {
   return `${sort.key}:${sort.descending ? "desc" : "asc"}`;
 }
 
+// With the Plays column hidden a remembered "plays" order would sort by
+// something the user can not see: the list shows its default order instead,
+// and the stored choice comes back with the column.
+export function visibleTrackSort(sort: TrackSort, fallback: TrackSort, isPlaysColumnShown: boolean): TrackSort {
+  return sort.key === "plays" && !isPlaysColumnShown ? fallback : sort;
+}
+
 // Whether the list is shown as TIDAL sent it (nothing to sort, no play counts needed).
 export function isOriginalOrder(sort: TrackSort, fallback: TrackSort): boolean {
   return sort.key === fallback.key && sort.descending === fallback.descending;

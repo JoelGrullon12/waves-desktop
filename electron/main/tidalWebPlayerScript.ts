@@ -12,6 +12,12 @@
 //     current one; the page then moves on to it without a gap.
 //   - With autoplay on, the page appends a 100-track radio when its queue ends,
 //     so autoplay is switched off: Waves owns the queue.
+// Verified on 2026-12-21:
+//   - The page normalizes loudness itself: `settings.audioNormalization` is
+//     "ALBUM" (its default) or "NONE", and its player scales the media
+//     element's volume by the album's ReplayGain from data it already has.
+//     TOGGLE_NORMALIZATION (no payload) flips between the two; there is no
+//     action for its "TRACK" mode.
 //
 // It is a string (not a function serialized with toString()) so the bundler
 // can never inject helpers that do not exist inside the page.
@@ -26,6 +32,7 @@ const WEB_PLAYER_ACTIONS = {
   seek: "playbackControls/SEEK",
   setVolume: "playbackControls/SET_VOLUME",
   setAutoplay: "settings/SET_AUTOPLAY",
+  toggleNormalization: "settings/TOGGLE_NORMALIZATION",
 } as const;
 
 const PLAY_TIMEOUT_MS = 20_000;
@@ -280,6 +287,12 @@ const ENGINE_INSTALL_SOURCE = `
     pause: () => { playGeneration += 1; dispatch(ACTIONS.pause); return true; },
     resume: () => { dispatch(ACTIONS.play); return true; },
     setVolume: (level) => { dispatch(ACTIONS.setVolume, { volume: level }); return true; },
+    setNormalization: (enabled) => {
+      const mode = getState()?.settings?.audioNormalization;
+      if (typeof mode !== "string") return false;
+      if ((mode !== "NONE") !== enabled) dispatch(ACTIONS.toggleNormalization);
+      return true;
+    },
     stop: () => {
       playGeneration += 1;
       nextGeneration += 1;
@@ -300,6 +313,7 @@ export type EngineMethod =
   | "pause"
   | "resume"
   | "setVolume"
+  | "setNormalization"
   | "stop";
 
 // Builds the expression evaluated in the page. Arguments are embedded as JSON,

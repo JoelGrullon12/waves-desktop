@@ -1,10 +1,11 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { Disc3, Heart, HeartOff, ListEnd, ListMinus, ListPlus, ListStart, Play, Plus, User } from "lucide-react";
+import { Disc3, Heart, HeartOff, Info, ListEnd, ListMinus, ListPlus, ListStart, Play, Plus, User } from "lucide-react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useIsLiked, useLikedStore } from "@/store/likedStore";
 import { usePlayerStore } from "@/store/playerStore";
 import { usePlaylistDialogStore } from "@/store/playlistDialogStore";
+import { useSongInfoDialogStore } from "@/store/songInfoDialogStore";
 import type { Track } from "@/types/track";
 
 interface TrackContextMenuProps {
@@ -49,6 +50,7 @@ export function TrackContextMenu({
   const addToQueue = usePlayerStore((state) => state.addToQueue);
   const showNotice = usePlayerStore((state) => state.showNotice);
   const openPlaylistDialog = usePlaylistDialogStore((state) => state.open);
+  const openSongInfo = useSongInfoDialogStore((state) => state.open);
   const albumId = track.album?.id;
 
   const play = () => {
@@ -153,6 +155,10 @@ export function TrackContextMenu({
                 <Heart className={ICON_CLASS} aria-hidden />
               )}
               {isLiked ? "Remove from library" : "Add to library"}
+            </ContextMenu.Item>
+            <ContextMenu.Item className={ITEM_CLASS} onClick={() => openSongInfo(track)}>
+              <Info className={ICON_CLASS} aria-hidden />
+              Song info
             </ContextMenu.Item>
             <ContextMenu.Separator className="my-1 h-px bg-border" />
             <ContextMenu.Item

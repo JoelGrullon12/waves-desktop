@@ -12,6 +12,7 @@ import {
   PREFERENCE_KEYS,
   readNumberPreference,
 } from "@/lib/preferences";
+import { settingsPath } from "@/lib/settingsTabs";
 import { usePlayerStore } from "@/store/playerStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 
@@ -55,7 +56,7 @@ export function FavoritesView() {
         <p className="mt-0.5 text-sm text-muted-foreground" data-testid="favorites-summary">
           Your {limit} most played tracks among those heard in the last {windowDays}{" "}
           {windowDays === 1 ? "day" : "days"}.{" "}
-          <Link to="/settings" className="underline underline-offset-4 hover:text-foreground">
+          <Link to={settingsPath("playback")} className="underline underline-offset-4 hover:text-foreground">
             Change
           </Link>
         </p>

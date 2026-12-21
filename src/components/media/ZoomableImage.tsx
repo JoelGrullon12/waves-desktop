@@ -1,18 +1,10 @@
 import { X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-
-// TIDAL artwork URLs end in "<width>x<height>.jpg"; the 1280 file exists for
-// albums and most playlists. When it does not, the viewer falls back to the
-// image already shown.
-const LARGE_ARTWORK_SIZE = 1280;
-
-export function largeArtworkUrl(url: string): string {
-  return url.replace(/\/\d+x\d+\.jpg(\?.*)?$/, `/${LARGE_ARTWORK_SIZE}x${LARGE_ARTWORK_SIZE}.jpg`);
-}
+import { largeArtworkUrl } from "@/lib/tidalImage";
 
 function ImageViewer({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
-  const [currentSource, setCurrentSource] = useState(() => largeArtworkUrl(src));
+  const [currentSource, setCurrentSource] = useState(() => largeArtworkUrl(src) ?? src);
 
   useEffect(() => {
     // Captured first and stopped, so Escape closes only the viewer and not the

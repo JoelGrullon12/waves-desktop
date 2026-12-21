@@ -1,7 +1,8 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { GripVertical, ListStart, Music2, Play, Trash2, X } from "lucide-react";
+import { GripVertical, Info, ListStart, Music2, Play, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Link } from "react-router";
+import { ArtistLinks } from "@/components/tracks/ArtistLinks";
 import { Button } from "@/components/ui/button";
 import { PANEL_ANIMATION_MS, usePresence } from "@/hooks/usePresence";
 import { formatDuration } from "@/lib/format";
@@ -10,6 +11,7 @@ import { artworkUrl } from "@/lib/tidalImage";
 import { cn } from "@/lib/utils";
 import { usePlayerStore } from "@/store/playerStore";
 import { useQueueStore } from "@/store/queueStore";
+import { useSongInfoDialogStore } from "@/store/songInfoDialogStore";
 import type { Track } from "@/types/track";
 
 // Long queues (a whole liked library) are shown as a window around the current
@@ -63,6 +65,10 @@ function QueueRow({
   const removeFromQueue = usePlayerStore((state) => state.removeFromQueue);
   const moveInQueue = usePlayerStore((state) => state.moveInQueue);
   const currentIndex = useQueueStore((state) => state.currentIndex);
+  const setNowPlayingOpen = usePlayerStore((state) => state.setNowPlayingOpen);
+  const openSongInfo = useSongInfoDialogStore((state) => state.open);
+  // "Now playing" covers the page: a link followed from the queue closes it.
+  const closeNowPlaying = () => setNowPlayingOpen(false);
 
   const placeNext = () => {
     const destination = indexToPlaceNext(index, currentIndex);
@@ -118,10 +124,22 @@ function QueueRow({
           )}
           <div className="min-w-0 flex-1">
             <p className={`truncate text-sm ${isCurrent ? "font-medium text-primary" : "text-foreground"}`}>
-              {track.title}
+              {track.album?.id ? (
+                <Link
+                  to={`/albums/${track.album.id}`}
+                  draggable={false}
+                  onClick={closeNowPlaying}
+                  className="hover:underline"
+                  title={`Go to ${track.album.title}`}
+                >
+                  {track.title}
+                </Link>
+              ) : (
+                track.title
+              )}
             </p>
             <p className="truncate text-xs text-muted-foreground">
-              {track.artists.map((artist) => artist.name).join(", ")}
+              <ArtistLinks artists={track.artists} onNavigate={closeNowPlaying} />
             </p>
           </div>
           <span className="text-xs tabular-nums text-muted-foreground group-hover:hidden">
@@ -162,6 +180,10 @@ function QueueRow({
             <ContextMenu.Item className={MENU_ITEM_CLASS} disabled={!canPlaceNext} onClick={placeNext}>
               <ListStart className={MENU_ICON_CLASS} aria-hidden />
               Place next in queue
+            </ContextMenu.Item>
+            <ContextMenu.Item className={MENU_ITEM_CLASS} onClick={() => openSongInfo(track)}>
+              <Info className={MENU_ICON_CLASS} aria-hidden />
+              Song info
             </ContextMenu.Item>
             <ContextMenu.Separator className="my-1 h-px bg-border" />
             <ContextMenu.Item className={MENU_ITEM_CLASS} onClick={() => void removeFromQueue(index)}>

@@ -1,6 +1,8 @@
 import { Loader2, Play, Shuffle } from "lucide-react";
+import { ListFilter, ListFilterCount } from "@/components/tracks/ListFilter";
 import { TrackList } from "@/components/tracks/TrackList";
 import { Button } from "@/components/ui/button";
+import { useListFilter } from "@/hooks/useListFilter";
 import { useTrackCollection } from "@/hooks/useTrackCollection";
 import { useTrackSort } from "@/hooks/useTrackSort";
 import { formatTotalDuration } from "@/lib/format";
@@ -42,6 +44,8 @@ export function SongsView() {
     playCounts,
     loadMoreRef,
   } = collection;
+  // Playing a match queues all the liked songs from that track.
+  const { filterText, setFilterText, isFiltering, filteredTracks } = useListFilter(displayTracks);
 
   const trackCount = displayTracks.length;
   const countLabel = `${trackCount} ${trackCount === 1 ? "song" : "songs"}`;
@@ -108,8 +112,12 @@ export function SongsView() {
 
       {displayTracks.length > 0 && (
         <div className="flex flex-col">
+          <div className="mb-3">
+            <ListFilter value={filterText} onChange={setFilterText} placeholder="Search in your songs" />
+          </div>
+          {isFiltering && <ListFilterCount matches={filteredTracks.length} isComplete={isComplete} />}
           <TrackList
-            tracks={visibleTracks}
+            tracks={isFiltering ? filteredTracks : visibleTracks}
             onPlayTrack={(track) => void playFromTrack(track)}
             source={SONGS_SOURCE}
             sort={sort}

@@ -7,6 +7,7 @@ import { NowPlayingPanel } from "@/components/player/NowPlayingPanel";
 import { PlayerBar } from "@/components/player/PlayerBar";
 import { QueuePanel } from "@/components/player/QueuePanel";
 import { AddToPlaylistsDialog } from "@/components/tracks/AddToPlaylistsDialog";
+import { SongInfoDialog } from "@/components/tracks/SongInfoDialog";
 import { useMediaSession } from "@/hooks/useMediaSession";
 import { useRemoteControlBridge } from "@/hooks/useRemoteControlBridge";
 import { useCacheStore } from "@/store/cacheStore";
@@ -92,6 +93,7 @@ export function AppShell() {
 
       <PlayerBar />
       <AddToPlaylistsDialog />
+      <SongInfoDialog />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { artworkUrl } from "@/lib/tidalImage";
+import { artworkUrl, LARGE_ARTWORK_SIZE, largeArtworkUrl } from "@/lib/tidalImage";
 import { usePlayerStore } from "@/store/playerStore";
 
 function mediaSessionSupported(): boolean {
@@ -44,15 +44,23 @@ export function useMediaSession(): void {
       return;
     }
 
-    const artworkSrc = currentTrack.album?.cover
-      ? artworkUrl(currentTrack.album.cover, 640)
-      : undefined;
+    // The system picks the size it needs; the list's own file stays as a
+    // fallback in case a cover has no large version.
+    const cover = currentTrack.album?.cover;
+    const largeArtwork = largeArtworkUrl(cover);
+    const normalArtwork = artworkUrl(cover, 640);
+    const largeSize = `${LARGE_ARTWORK_SIZE}x${LARGE_ARTWORK_SIZE}`;
+    const artwork: MediaImage[] = [];
+    if (normalArtwork && normalArtwork !== largeArtwork) {
+      artwork.push({ src: normalArtwork, sizes: "320x320", type: "image/jpeg" });
+    }
+    if (largeArtwork) artwork.push({ src: largeArtwork, sizes: largeSize, type: "image/jpeg" });
 
     navigator.mediaSession.metadata = new MediaMetadata({
       title: currentTrack.title,
       artist: currentTrack.artists.map((artist) => artist.name).join(", "),
       album: currentTrack.album?.title ?? undefined,
-      artwork: artworkSrc ? [{ src: artworkSrc, sizes: "640x640", type: "image/jpg" }] : [],
+      artwork,
     });
     navigator.mediaSession.playbackState = isPlaying ? "playing" : "paused";
   }, [currentTrack, isPlaying]);
