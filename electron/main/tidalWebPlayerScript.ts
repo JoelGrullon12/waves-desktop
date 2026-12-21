@@ -47,6 +47,8 @@ const SEEK_SETTLE_TOLERANCE_SECONDS = 2;
 export const ENGINE_GLOBAL = "__wavesEngine";
 // Prefix of the console lines the page uses to report a media key press.
 export const MEDIA_KEY_MARKER = "__waves_media_key__:";
+// Play / pause / stop sent by the system media controls, written to the log.
+export const MEDIA_ACTION_MARKER = "__waves_media_action__:";
 
 const ENGINE_INSTALL_SOURCE = `
 (() => {
@@ -254,8 +256,18 @@ const ENGINE_INSTALL_SOURCE = `
     const session = navigator.mediaSession;
     const setHandler = session.setActionHandler.bind(session);
     const forwarded = { nexttrack: "next", previoustrack: "previous" };
+    // The page keeps handling these; each use is also logged, so a pause that
+    // nobody pressed in Waves can be told apart (Windows' media controls).
+    const logged = new Set(["play", "pause", "stop"]);
     session.setActionHandler = (action, handler) => {
       if (action in forwarded) return;
+      if (logged.has(action) && typeof handler === "function") {
+        setHandler(action, (details) => {
+          console.info("${MEDIA_ACTION_MARKER}" + action);
+          return handler(details);
+        });
+        return;
+      }
       setHandler(action, handler);
     };
     for (const [action, command] of Object.entries(forwarded)) {

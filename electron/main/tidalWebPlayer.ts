@@ -2,7 +2,12 @@ import { BrowserWindow } from "electron";
 import type { EnginePlayResult, EngineSnapshot } from "../../src/types/player";
 import { getPreferences, onPreferenceSet } from "./preferencesRepository";
 import { handleTrusted } from "./secureIpc";
-import { buildEngineCall, MEDIA_KEY_MARKER, type EngineMethod } from "./tidalWebPlayerScript";
+import {
+  buildEngineCall,
+  MEDIA_ACTION_MARKER,
+  MEDIA_KEY_MARKER,
+  type EngineMethod,
+} from "./tidalWebPlayerScript";
 import {
   optionalResourceId,
   requireNumberInRange,
@@ -261,6 +266,11 @@ export class TidalWebPlayer {
           this.hasExplainedLicenseRefusal = true;
           console.error(LICENSE_REFUSED_HINT);
         }
+      }
+      if (event.message.startsWith(MEDIA_ACTION_MARKER)) {
+        const action = event.message.slice(MEDIA_ACTION_MARKER.length, MEDIA_ACTION_MARKER.length + 16);
+        console.info(`web-player: system media controls sent "${action}"`);
+        return;
       }
       if (!event.message.startsWith(MEDIA_KEY_MARKER)) return;
       const command = event.message.slice(MEDIA_KEY_MARKER.length);

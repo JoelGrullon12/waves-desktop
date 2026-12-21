@@ -690,6 +690,11 @@ and dispatches the page's own actions. Verified 2026-11-15:
 - Right after it loads, the page restores the last track of its previous run; asked for that same
   track it loads it but stays paused, so the script dispatches `PLAY` explicitly.
 - An unavailable track never reaches `content.mediaItems`; the page shows a notification instead.
+- On Windows the page sometimes moves on to the queued track and leaves it paused (TIDAL's own
+  Windows app does too; reported 2026-12-21). `SelfPauseGuard` (`src/lib/selfPauseGuard.ts`, run by
+  `playbackService`) resumes it when the pause starts within 5 s of a change the engine made by
+  itself and nobody asked Waves to pause (at most twice per track), and logs it. Play / pause /
+  stop sent by the system media controls are logged as `web-player: system media controls sent …`.
 
 **Division of work:** Waves owns the queue (`queueStore`). The web player only ever holds the
 current track and the one after it. `src/services/playbackService.ts` sends commands over the

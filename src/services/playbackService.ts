@@ -1,5 +1,7 @@
 import { deriveEngineEvents } from "@/lib/engineEvents";
+import { logToTerminal } from "@/lib/logger";
 import { PlaybackFailure } from "@/lib/playbackErrors";
+import { SelfPauseGuard } from "@/lib/selfPauseGuard";
 import type { EnginePlaybackState, EngineSnapshot } from "@/types/player";
 
 // Renderer side of the playback engine. The audio comes from TIDAL's own web
@@ -48,6 +50,8 @@ export class PlaybackService {
   private announcedPlaybackId: string | null = null;
   private desiredVolume: number | null = null;
   private lastVolumeAttemptAt = 0;
+  // Resumes a track the web player moved on to and then paused by itself.
+  private readonly selfPauseGuard = new SelfPauseGuard();
 
   initialize(client: PlaybackServiceClient): void {
     this.client = client;
@@ -141,6 +145,8 @@ export class PlaybackService {
 
     for (const event of events) {
       if (event.type === "transition") {
+        if (this.playRequestsInFlight > 0) this.selfPauseGuard.trackStartedByApp();
+        else this.selfPauseGuard.trackStartedByEngine(snapshot.playbackId, Date.now());
         this.requestedTrackId = event.trackId;
         this.announcedPlaybackId = snapshot.playbackId;
         this.client?.onTransition(event.trackId, event.durationSeconds);
@@ -151,6 +157,14 @@ export class PlaybackService {
       } else {
         this.client?.onNotice(event.message);
       }
+    }
+
+    if (snapshot.ready && this.selfPauseGuard.shouldResume(snapshot, this.pauseRequested, Date.now())) {
+      logToTerminal(
+        "warn",
+        `web player paused ${snapshot.trackId} by itself right after moving on to it; resuming`,
+      );
+      void window.api.playerResume();
     }
 
     if (snapshot.ready && snapshot.trackId !== null && snapshot.trackId === this.requestedTrackId) {

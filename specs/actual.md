@@ -113,8 +113,39 @@ icono.
 - `package.json` → 0.8.1; notas en `Waves Desktop v0.8.1.md` (local, sin seguimiento, como las
   anteriores).
 
+- **Arreglo añadido a la 0.8.1 (usuario, 2026-12-21): pausa al cambiar de canción en Windows.**
+  - Síntoma: en Windows, al terminar una canción y pasar a la siguiente, el reproductor se queda
+    en pausa a veces. No hay error y "play" lo reanuda. El cliente oficial de TIDAL para Windows
+    hace lo mismo.
+  - Diagnóstico:
+    - El paso a la siguiente canción lo hace la propia página del motor, que alterna sus dos
+      elementos `<video>`.
+    - En Linux no pasa: el log muestra cientos de cambios seguidos sin pausa.
+    - Como TIDAL también falla en Windows, el origen es la página en ese sistema, probablemente
+      los controles multimedia de Windows (SMTC), que hablan con la página directamente y no con
+      Waves.
+    - Desde Linux no se puede confirmar, así que el motor ahora registra en `main.log` cada
+      play / pause / stop que recibe de los controles del sistema
+      (`web-player: system media controls sent "pause"`). Esto solo funciona si la página
+      registra sus manejadores después del script; con el log de Windows se confirma.
+  - Arreglo: `SelfPauseGuard` (`src/lib/selfPauseGuard.ts`, con tests), en `PlaybackService`.
+    - Actúa si el motor pasó solo a la siguiente canción y en los 5 s siguientes queda en
+      `NOT_PLAYING` durante más de 0,8 s, sin que Waves pidiera pausa.
+    - Entonces Waves la reanuda (como mucho 2 veces por canción) y escribe un aviso en
+      `main.log`.
+    - Coste: una pausa pulsada en los controles de Windows en los primeros 5 s de una canción
+      que empezó sola se deshace. Las pausas de Waves, la bandeja y el control remoto se
+      respetan.
+  - Probado en la app, simulando el fallo con un `PAUSE` en la página justo tras el cambio:
+    - Waves la reanudó a los 1,4 s y el aviso quedó en `main.log`.
+    - Una pausa pulsada en Waves justo tras el cambio se mantuvo.
+
 ## Pendiente / próximos pasos
 - Portada grande en el control remoto: usa la misma dirección de 1280 que "Now playing", pero no
   se ha probado con el teléfono.
-- Commit (cuando el usuario lo pida), tag `v0.8.1`, `release:linux` y `release:win`, y publicar
-  la release con las notas.
+- Hecho el 2026-12-21: commit `a8edb98`, tag `v0.8.1` y `release:linux` al borrador. Con el
+  arreglo de Windows: nuevo commit, tag `v0.8.1` movido a él y Linux subido de nuevo.
+- Falta:
+  - `release:win` en el PC con Windows, y comprobar ahí que el cambio de canción ya no se queda
+    en pausa (buscar en `main.log` las líneas "paused … by itself" y "system media controls").
+  - Publicar el borrador con las notas de `Waves Desktop v0.8.1.md`.
