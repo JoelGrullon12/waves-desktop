@@ -7,7 +7,7 @@
 > **La Fase 3 se completa ANTES que las features especiales (4-8):** el objetivo es
 > un reproductor de suscripción completo antes de añadir nada más.
 
-Última actualización: 2026-12-21 · Leyenda: ✅ completada · 🔄 en proceso · ⏳ planeada
+Última actualización: 2026-12-23 · Leyenda: ✅ completada · 🔄 en proceso · ⏳ planeada
 
 ## Completadas
 
@@ -323,7 +323,7 @@ probado en la app. Las propuestas de la Phase 12 quedan investigadas y anotadas.
 
 ## Phase 12 — Sincronización de estado y propuestas de la API ⏸ (aplazada el 2026-12-21, usuario; sin versión)
 
-> Origen: segunda mitad de la Phase 11 (división del 2026-11-30, usuario). Antes va la Phase 13 (0.8.1). La sincronización usa el
+> Origen: segunda mitad de la Phase 11 (división del 2026-11-30, usuario). Antes salió la Phase 13 (0.8.1). La sincronización usa el
 > backend activo de la Phase P (Google Drive o Turso), no una BD online nueva.
 
 - Compartir la configuración entre equipos (dejando fuera las claves propias de cada equipo, como
@@ -345,7 +345,7 @@ probado en la app. Las propuestas de la Phase 12 quedan investigadas y anotadas.
     canción en un mensaje aparte (no en el estado periódico) y que el teléfono las sincronice con su
     propia posición, como ya hace con la barra de progreso.
 
-## Phase 13 — Detalles 0.8.1 🔄 (implementada y probada el 2026-12-21; falta publicar. Sesión en `specs/actual.md`)
+## Phase 13 — Detalles 0.8.1 ✅ (publicada para Linux y Windows el 2026-12-21. Sesión en `specs/history/2026-12-21-detalles-0.8.1.md`)
 
 > Origen: `details.md` (notas personales, fuera de git), ampliado tras la 0.8.0. Decidido el
 > 2026-12-21 (usuario): sale como **0.8.1**, antes de la Phase 12.
@@ -370,6 +370,9 @@ probado en la app. Las propuestas de la Phase 12 quedan investigadas y anotadas.
   escritorio siguen sirviendo (ya está en el README).
 
 **Criterio de aceptación.** La 0.8.1 publicada con lo anterior probado en la app.
+
+**Falta comprobar (usuario):** que en Windows el cambio de canción ya no se quede en pausa y la
+portada grande en el control remoto con el teléfono. Detalle en `specs/actual.md`.
 
 ## Backlog / ideas sin fase
 
