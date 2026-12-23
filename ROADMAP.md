@@ -321,7 +321,7 @@ con la build empaquetada y la prueba real del updater con la 0.7.0.
 **Criterio de aceptación.** La 0.8.0 publicada en GitHub (Linux y Windows) con todo lo anterior
 probado en la app. Las propuestas de la Phase 12 quedan investigadas y anotadas.
 
-## Phase 12 — Sincronización de estado y propuestas de la API ⏸ (aplazada el 2026-12-21, usuario; sin versión)
+## Phase 12 — Sincronización de estado y propuestas de la API 📝 (plan propuesto el 2026-12-23 en `specs/actual.md`; sin versión)
 
 > Origen: segunda mitad de la Phase 11 (división del 2026-11-30, usuario). Antes salió la Phase 13 (0.8.1). La sincronización usa el
 > backend activo de la Phase P (Google Drive o Turso), no una BD online nueva.
@@ -329,14 +329,12 @@ probado en la app. Las propuestas de la Phase 12 quedan investigadas y anotadas.
 - Compartir la configuración entre equipos (dejando fuera las claves propias de cada equipo, como
   `remote.*` y la barra lateral).
 - Compartir la cola actual entre dispositivos, para dejar de escuchar en uno y seguir en otro.
-- **Propuestas (hallazgos en `tidal-api-oas.json`, 2026-11-30; se cierran en la sesión de la 0.8):**
-  - Versiones explícita/limpia de un álbum: no hay un atributo de versiones (los álbumes tienen
-    `explicit`, `version`, `barcodeId`). Habría que buscar por título y artista; está por evaluar.
-  - Portadas animadas: los artworks tienen `mediaType` `IMAGE | VIDEO` con sus `files`; hoy el
-    parser toma un href sin mirar el tipo.
-  - Recomendaciones al final de una playlist: no hay relación para playlists. Sí existen
-    `similarTracks`, `suggestedTracks` y `radio` por canción, pero cada una cuesta peticiones de la
-    cuota compartida.
+- **Propuestas** (las dos primeras, investigadas el 2026-12-23; detalle en `specs/actual.md`):
+  - Versiones explícita/limpia de un álbum: son álbumes distintos que la API no relaciona. Se
+    emparejan por artista, título, número de canciones y `explicit`; el ISRC no sirve. Falta
+    comprobar qué devuelve la búsqueda v2 con el token de Waves.
+  - Portadas animadas: `coverArt` trae un segundo artwork `VIDEO` (mp4) en las respuestas que la app
+    ya pide, así que no cuestan peticiones.
   - Ver y controlar la cola desde el control remoto. Estimación (2026-11-30): unos 250 bytes por
     canción (id, título, artista, portada), así que una cola de 1000 canciones son ~250 KB, y el
     estado se manda con cada cambio y cada 5 s. *Propuesta:* mandar solo un tramo (las 10 anteriores
@@ -344,6 +342,8 @@ probado en la app. Las propuestas de la Phase 12 quedan investigadas y anotadas.
   - Letras sincronizadas en el control remoto: un LRC ocupa 2-5 KB; *propuesta:* mandarlo una vez por
     canción en un mensaje aparte (no en el estado periódico) y que el teléfono las sincronice con su
     propia posición, como ya hace con la barra de progreso.
+- **Fuera de la fase (usuario, 2026-12-23):** recomendaciones al final de una playlist. Solo existen
+  por canción y gastan peticiones de la cuota compartida.
 
 ## Phase 13 — Detalles 0.8.1 ✅ (publicada para Linux y Windows el 2026-12-21. Sesión en `specs/history/2026-12-21-detalles-0.8.1.md`)
 
@@ -420,6 +420,9 @@ portada grande en el control remoto con el teléfono. Detalle en `specs/actual.m
 inicia sesión y reproduce FULL sin pasos manuales ocultos; el paquete arranca sin `.env` del repo.
 
 ## Preguntas abiertas (no se asumen)
+
+**Phase 12 (2026-12-23):** qué hacer con la cola más reciente de otro equipo, qué valor queda si dos
+equipos cambian un ajuste y si sale en una o dos versiones. Con recomendación en `specs/actual.md`.
 
 - ~~**Fase C / CDM**~~ (resuelta, ver Decisiones): si el CDM descargado por la app (fuente oficial de Google) se instala bien, ¿se adelanta el vendorizado/instalación automática? Recomendado: no en la sesión 2.
 
