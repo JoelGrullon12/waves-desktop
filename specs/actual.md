@@ -163,7 +163,7 @@ descarta. Se decide con esos datos.
 
 1. **Cola, si otro equipo tiene una más reciente:** ¿preguntar o cambiarla sola?
    *Recomendado:* preguntar con "Continue from…", para no perder la cola que tenías aquí.
-   Respuesta:
+   Respuesta: preguntar antes de cambiarla (usuario, 2026-12-23).
 2. **Configuración, si dos equipos cambian algo a la vez:** ¿qué valor queda?
    *Recomendado:* el último cambio de cada ajuste. Dos ajustes distintos no chocan. Depende de que
    los relojes de los equipos estén en hora.
