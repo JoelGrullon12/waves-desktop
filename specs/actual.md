@@ -167,7 +167,7 @@ descarta. Se decide con esos datos.
 2. **Configuración, si dos equipos cambian algo a la vez:** ¿qué valor queda?
    *Recomendado:* el último cambio de cada ajuste. Dos ajustes distintos no chocan. Depende de que
    los relojes de los equipos estén en hora.
-   Respuesta:
+   Respuesta: el último cambio de cada ajuste (usuario, 2026-12-23).
 3. **Versiones de lanzamiento:** ¿todo junto o en dos?
    *Recomendado:* 0.9.0 con A, B, C y D, y 0.10.0 con E y F, que tocan datos guardados y necesitan
    probarse en dos equipos.
