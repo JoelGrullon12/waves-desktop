@@ -321,7 +321,7 @@ con la build empaquetada y la prueba real del updater con la 0.7.0.
 **Criterio de aceptación.** La 0.8.0 publicada en GitHub (Linux y Windows) con todo lo anterior
 probado en la app. Las propuestas de la Phase 12 quedan investigadas y anotadas.
 
-## Phase 12 — Sincronización de estado y propuestas de la API 📝 (plan propuesto el 2026-12-23 en `specs/actual.md`; sin versión)
+## Phase 12 — Sincronización de estado y propuestas de la API 📝 (plan propuesto el 2026-12-23 en `specs/actual.md`; sale como 0.9.0)
 
 > Origen: segunda mitad de la Phase 11 (división del 2026-11-30, usuario). Antes salió la Phase 13 (0.8.1). La sincronización usa el
 > backend activo de la Phase P (Google Drive o Turso), no una BD online nueva.
@@ -421,9 +421,6 @@ inicia sesión y reproduce FULL sin pasos manuales ocultos; el paquete arranca s
 
 ## Preguntas abiertas (no se asumen)
 
-**Phase 12 (2026-12-23):** qué hacer con la cola más reciente de otro equipo, qué valor queda si dos
-equipos cambian un ajuste y si sale en una o dos versiones. Con recomendación en `specs/actual.md`.
-
 - ~~**Fase C / CDM**~~ (resuelta, ver Decisiones): si el CDM descargado por la app (fuente oficial de Google) se instala bien, ¿se adelanta el vendorizado/instalación automática? Recomendado: no en la sesión 2.
 
 **Phase 10 — Publicación y actualizaciones (2026-11-17):** las 5 preguntas se resolvieron el
@@ -447,6 +444,11 @@ usa su propia app en Ajustes.
 
 ## Decisiones tomadas
 
+- **Phase 12 (2026-12-23, usuario):**
+  - Sale entera en la 0.9.0, sin dividirla.
+  - Si otro equipo tiene una cola más reciente, Waves pregunta antes de cambiar la local.
+  - Si dos equipos cambian el mismo ajuste, queda el último cambio.
+  - Las recomendaciones al final de una playlist quedan fuera.
 - **Phase 12 aplazada y 0.8.1 primero (2026-12-21, usuario):**
   - Antes de compartir configuración y cola va la Phase 13 (detalles de `details.md`), que sale
     como 0.8.1.

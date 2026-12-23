@@ -1,7 +1,7 @@
 # Sesión — Phase 12: estado compartido, control remoto, versiones y portadas animadas
 
-Estado: 📝 plan propuesto el 2026-12-23, sin código. Falta que el usuario responda las preguntas
-abiertas y dé luz verde.
+Estado: 📝 plan propuesto el 2026-12-23, sin código. Las preguntas están
+respondidas; falta que el usuario dé luz verde. Sale todo en la **0.9.0**.
 Sesión anterior: Phase 13 (0.8.1), archivada en `specs/history/2026-12-21-detalles-0.8.1.md`.
 
 ## Objetivo
@@ -157,9 +157,9 @@ descarta. Se decide con esos datos.
 ### Cierre
 - [ ] `npm run verify`, prueba en la app (dos perfiles con `WAVES_USER_DATA_DIRECTORY` para E y F) y
   con un teléfono real para A y B.
-- [ ] Notas de la versión.
+- [ ] Versión 0.9.0 y sus notas.
 
-## Preguntas abiertas
+## Preguntas (respondidas el 2026-12-23)
 
 1. **Cola, si otro equipo tiene una más reciente:** ¿preguntar o cambiarla sola?
    *Recomendado:* preguntar con "Continue from…", para no perder la cola que tenías aquí.
@@ -171,7 +171,7 @@ descarta. Se decide con esos datos.
 3. **Versiones de lanzamiento:** ¿todo junto o en dos?
    *Recomendado:* 0.9.0 con A, B, C y D, y 0.10.0 con E y F, que tocan datos guardados y necesitan
    probarse en dos equipos.
-   Respuesta:
+   Respuesta: todo junto en la 0.9.0 (usuario, 2026-12-23).
 
 ## Pendiente heredado de la 0.8.1 (lo comprueba el usuario)
 - [ ] **Windows, pausa al cambiar de canción:** con la 0.8.1 instalada, dejar que varias canciones
